@@ -27,14 +27,24 @@ extern struct GDTR _gdt_gdtr;
  */
 struct SegmentDescriptor {
     // First 32-bit
-    uint16_t segment_low;
-    uint16_t base_low;
+    uint16_t segment_low; // Segment Limit 15:00
+    uint16_t base_low; // Base Address 15:00
 
     // Next 16-bit (Bit 32 to 47)
     uint8_t base_mid;
-    uint8_t type_bit   : 4;
-    uint8_t non_system : 1;
-    // TODO : Continue SegmentDescriptor definition
+    uint8_t type_bit   : 4;	// Type
+    uint8_t non_system : 1;	// S
+	uint8_t dpl		   : 2; // DPL
+	uint8_t present    : 1; // P
+
+	// Next 16-bit (Bit 48 - 53)
+	uint8_t limit_high : 4;	// Seg. Limit 19:16
+	uint8_t avl		   : 1; // AVL
+	uint8_t long_mode  : 1; // L
+	uint8_t default_operation : 1; // D/B
+	uint8_t granularity: 1; // Granularity ("Limit" di GDT)(0 = 1B-1MB, 1 = 4KB-4GB)
+
+	uint8_t base_high;		// Base 31:24
 
 } __attribute__((packed));
 
