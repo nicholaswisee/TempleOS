@@ -28,7 +28,7 @@ void enable_cursor(uint8_t cursor_start, uint8_t cursor_end)
 void disable_cursor()
 {
     out(CURSOR_PORT_CMD, 0x0A);
-    out(CURSOR_PORT_DATA, 0X20);
+    out(CURSOR_PORT_DATA, 0X20);	
 }
 
 void framebuffer_write(uint8_t row, uint8_t col, char c, uint8_t fg, uint8_t bg) {
@@ -41,7 +41,7 @@ void framebuffer_write(uint8_t row, uint8_t col, char c, uint8_t fg, uint8_t bg)
 
 void framebuffer_clear(void) {
     volatile uint16_t* framebuffer = (volatile uint16_t*)FRAMEBUFFER_MEMORY_OFFSET;
-    uint16_t empty = (0x07 << 8) || 0x20;
+    uint16_t empty = (0x07 << 8) | 0x20;
 
     /*
     0x07 << 8 = 0x0700
