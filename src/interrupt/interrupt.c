@@ -2,6 +2,7 @@
 #include "../header/cpu/portio.h"
 #include "../header/cpu/gdt.h"
 #include "../header/text/framebuffer.h"
+#include "../header/driver/keyboard.h"
 
 
 void io_wait(void) {
@@ -104,3 +105,8 @@ void main_interrupt_handler(struct InterruptFrame frame){
             break;
     }
 }
+
+void activate_keyboard_interrupt(void) {
+    out(PIC1_DATA, in(PIC1_DATA) & ~(1 << IRQ_KEYBOARD));
+}
+

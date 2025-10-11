@@ -21,12 +21,12 @@ void initialize_idt(void) {
      * Segment: GDT_KERNEL_CODE_SEGMENT_SELECTOR
      * Privilege: 0
      */
-    __asm__ volatile("lidt %0" : : "m"(_idt_idtr));
-    __asm__ volatile("sti");
-
     for (int i = 0; i < ISR_STUB_TABLE_LIMIT; i++){
         set_interrupt_gate(i, isr_stub_table[i], GDT_KERNEL_CODE_SEGMENT_SELECTOR, 0);
     }
+    __asm__ volatile("lidt %0" : : "m"(_idt_idtr));
+    __asm__ volatile("sti");
+
 }
 
 void set_interrupt_gate(
@@ -35,7 +35,6 @@ void set_interrupt_gate(
     uint16_t gdt_seg_selector, 
     uint8_t  privilege
 ) {
-    struct IDTGate *idt_int_gate = &interrupt_descriptor_table.table[int_vector];
     // TODO : Set handler offset, privilege & segment
     // Use &-bitmask, bitshift, and casting for offset 
     uint32_t handler_addr = (uint32_t) handler_address;
