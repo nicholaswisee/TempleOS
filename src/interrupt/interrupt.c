@@ -40,18 +40,67 @@ void pic_remap(void) {
 
 
 void main_interrupt_handler(struct InterruptFrame frame){
-    switch (frame.int_number)
-    {
-    case 0xd: 
-        __asm__("hlt");
-        break;
-    case 0xe: 
-        __asm__("hlt");
-        break; 
-    case    IRQ_KEYBOARD + PIC1_OFFSET:
-        keyboard_isr();
-        break;    
-    }
+    switch (frame.int_number) {
+		// CPU Exceptions (https://wiki.osdev.org/Exceptions)
+        case 0x0:  framebuffer_write(0, 0, '0', 0xC, 0); __asm__("hlt"); break; // Divide-by-zero
+        case 0x1:  framebuffer_write(0, 1, '1', 0xC, 0); __asm__("hlt"); break; // Debug
+        case 0x2:  framebuffer_write(0, 2, '2', 0xC, 0); __asm__("hlt"); break; // NMI
+        case 0x3:  framebuffer_write(0, 3, '3', 0xC, 0); __asm__("hlt"); break; // Breakpoint
+        case 0x4:  framebuffer_write(0, 4, '4', 0xC, 0); __asm__("hlt"); break; // Overflow
+        case 0x5:  framebuffer_write(0, 5, '5', 0xC, 0); __asm__("hlt"); break; // Bound range exceeded
+        case 0x6:  framebuffer_write(0, 6, '6', 0xC, 0); __asm__("hlt"); break; // Invalid opcode
+        case 0x7:  framebuffer_write(0, 7, '7', 0xC, 0); __asm__("hlt"); break; // Device not available
+        case 0x8:  framebuffer_write(0, 8, '8', 0xC, 0); __asm__("hlt"); break; // Double fault
+        case 0x9:  framebuffer_write(0, 9, '9', 0xC, 0); __asm__("hlt"); break; // Coprocessor segment overrun
+        case 0xA:  framebuffer_write(0,10, 'A', 0xC, 0); __asm__("hlt"); break; // Invalid TSS
+        case 0xB:  framebuffer_write(0,11, 'B', 0xC, 0); __asm__("hlt"); break; // Segment not present
+        case 0xC:  framebuffer_write(0,12, 'C', 0xC, 0); __asm__("hlt"); break; // Stack-segment fault
+        case 0xD:  framebuffer_write(0,13, 'D', 0xC, 0); __asm__("hlt"); break; // General protection fault
+        case 0xE:  framebuffer_write(0,14, 'E', 0xC, 0); __asm__("hlt"); break; // Page fault
+        case 0x10 ... 0x1F:
+            framebuffer_write(0,15, 'X', 0xC, 0);
+            __asm__("hlt");
+            break;
 
-    // TODO: STILL A LOT MORE SWITCHES D:
+
+        // Hardware IRQ
+        case PIC1_OFFSET + IRQ_TIMER:
+            framebuffer_write(1, 0, 'T', 0xA, 0);
+            pic_ack(IRQ_TIMER);
+            break;
+
+        case PIC1_OFFSET + IRQ_KEYBOARD:
+            keyboard_isr();
+            pic_ack(IRQ_KEYBOARD);
+            break;
+
+        case PIC1_OFFSET + IRQ_CASCADE:
+        case PIC1_OFFSET + IRQ_COM2:
+        case PIC1_OFFSET + IRQ_COM1:
+        case PIC1_OFFSET + IRQ_LPT2:
+        case PIC1_OFFSET + IRQ_FLOPPY_DISK:
+        case PIC1_OFFSET + IRQ_LPT1_SPUR:
+        case PIC2_OFFSET + IRQ_CMOS:
+        case PIC2_OFFSET + IRQ_PERIPHERAL_1:
+        case PIC2_OFFSET + IRQ_PERIPHERAL_2:
+        case PIC2_OFFSET + IRQ_PERIPHERAL_3:
+        case PIC2_OFFSET + IRQ_MOUSE:
+        case PIC2_OFFSET + IRQ_FPU:
+        case PIC2_OFFSET + IRQ_PRIMARY_ATA:
+        case PIC2_OFFSET + IRQ_SECOND_ATA:
+            framebuffer_write(2, 0, 'I', 0xA, 0);
+            pic_ack(frame.int_number - PIC1_OFFSET);
+            break;
+
+
+		// Software Interrupt, placeholder for syscall
+        case 0x80:
+            framebuffer_write(5, 0, 'S', 0xE, 0);
+            break;
+
+		// Unknown Interrupt	
+        default:
+            framebuffer_write(10, 0, '?', 0xC, 0);
+            break;
+    }
 }

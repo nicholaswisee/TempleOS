@@ -3,6 +3,8 @@
 #include "header/kernel-entrypoint.h"
 #include "header/stdlib/stdbool.h"
 #include "header/text/framebuffer.h"
+#include "header/cpu/interrupt.h"
+#include "header/cpu/idt.h"
 
 void kernel_setup(void) {
     // uint32_t a;
