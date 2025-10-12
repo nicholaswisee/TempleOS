@@ -6,6 +6,8 @@
 #include "header/cpu/interrupt.h"
 #include "header/cpu/idt.h"
 #include "header/driver/keyboard.h"
+#include "header/filesystem/disk.h"
+#include "header/cpu/portio.h"
 
 void kernel_setup(void) {
     // uint32_t a;
@@ -31,36 +33,48 @@ void kernel_setup(void) {
     framebuffer_clear();
     framebuffer_set_cursor(0, 0);
     
-    int row = 0, col = 0;
-    keyboard_state_activate();
-    while (true) {
-        char c;
-        get_keyboard_buffer(&c);
-        if (c) {
-            // Handle backspace
-            if (c == '\b') {
-                if (col > 0) {
-                    col--;
-                    framebuffer_write(row, col, ' ', 0xF, 0); // Hapus karakter di layar
-                }
-            } 
-            // Handle newline
-            else if (c == '\n') {
-                row++;
-                col = 0;
-            }
-            // Handle karakter biasa
-            else {
-                framebuffer_write(row, col, c, 0xF, 0);
-                if (col >= FRAMEBUFFER_WIDTH - 1) {
-                    row++;
-                    col = 0;
-                } else {
-                    col++;
-                }
-            }
-            framebuffer_set_cursor(row, col);
-        }
+    // int row = 0, col = 0;
+    // keyboard_state_activate();
+    // while (true) {
+    //     char c;
+    //     get_keyboard_buffer(&c);
+    //     if (c) {
+    //         // Handle backspace
+    //         if (c == '\b') {
+    //             if (col > 0) {
+    //                 col--;
+    //                 framebuffer_write(row, col, ' ', 0xF, 0); // Hapus karakter di layar
+    //             }
+    //         } 
+    //         // Handle newline
+    //         else if (c == '\n') {
+    //             row++;
+    //             col = 0;
+    //         }
+    //         // Handle karakter biasa
+    //         else {
+    //             framebuffer_write(row, col, c, 0xF, 0);
+    //             if (col >= FRAMEBUFFER_WIDTH - 1) {
+    //                 row++;
+    //                 col = 0;
+    //             } else {
+    //                 col++;
+    //             }
+    //         }
+    //         framebuffer_set_cursor(row, col);
+    //     }
+    // }
+    char my_data[512];
+    for (int i = 0; i < 512; i++){
+        my_data[i]= 'A'; 
     }
+
+    const char* message = "Hello from OS2025!";
+    for (int i = 0; message[i] != '\0'; i++) {
+        my_data[i] = message[i];
+    }
+
+    write_blocks(my_data, 0, 1);
+
 
 }
