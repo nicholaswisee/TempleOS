@@ -17,6 +17,15 @@
 #define FRAMEBUFFER_WIDTH  80
 #define FRAMEBUFFER_HEIGHT 25
 
+// Scancode untuk tombol modifier
+#define SCANCODE_LSHIFT_PRESS   0x2A
+#define SCANCODE_LSHIFT_RELEASE 0xAA
+#define SCANCODE_RSHIFT_PRESS   0x36
+#define SCANCODE_RSHIFT_RELEASE 0xB6
+#define SCANCODE_CAPSLOCK       0x3A
+#define SCANCODE_CTRL_PRESS     0x1D
+#define SCANCODE_CTRL_RELEASE   0x9D
+
 /**
  * keyboard_scancode_1_to_ascii_map[256], Convert scancode values that correspond to ASCII printables
  * How to use this array: ascii_char = k[scancode]
@@ -24,6 +33,7 @@
  * By default, QEMU using scancode set 1 (from empirical testing)
  */
 extern const char keyboard_scancode_1_to_ascii_map[256];
+extern const char keyboard_scancode_1_to_ascii_map_shift[256];
 
 /**
  * KeyboardDriverState - Contain all driver states
@@ -36,6 +46,9 @@ struct KeyboardDriverState {
     bool read_extended_mode;
     bool keyboard_input_on;
     char keyboard_buffer;
+    bool shift_pressed;
+    bool caps_lock_active;
+    bool ctrl_pressed;
 } __attribute((packed));
 
 

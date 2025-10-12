@@ -37,11 +37,11 @@ void kernel_setup(void) {
         get_keyboard_buffer(&c);
         if (c) {
             framebuffer_write(row, col, c, 0xF, 0);
-            if (col >= FRAMEBUFFER_WIDTH) {
-                ++row;
+            if (col >= FRAMEBUFFER_WIDTH - 1) {
+                row++;
                 col = 0;
             } else {
-                ++col;
+                col++;
             }
            framebuffer_set_cursor(row, col);
         }
