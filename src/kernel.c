@@ -24,6 +24,7 @@ void kernel_setup(void) {
     // while (true) b += 1;
 
     load_gdt(&_gdt_gdtr);
+
     pic_remap();
     initialize_idt();
     activate_keyboard_interrupt();
@@ -36,14 +37,29 @@ void kernel_setup(void) {
         char c;
         get_keyboard_buffer(&c);
         if (c) {
-            framebuffer_write(row, col, c, 0xF, 0);
-            if (col >= FRAMEBUFFER_WIDTH - 1) {
+            // Handle backspace
+            if (c == '\b') {
+                if (col > 0) {
+                    col--;
+                    framebuffer_write(row, col, ' ', 0xF, 0); // Hapus karakter di layar
+                }
+            } 
+            // Handle newline
+            else if (c == '\n') {
                 row++;
                 col = 0;
-            } else {
-                col++;
             }
-           framebuffer_set_cursor(row, col);
+            // Handle karakter biasa
+            else {
+                framebuffer_write(row, col, c, 0xF, 0);
+                if (col >= FRAMEBUFFER_WIDTH - 1) {
+                    row++;
+                    col = 0;
+                } else {
+                    col++;
+                }
+            }
+            framebuffer_set_cursor(row, col);
         }
     }
 

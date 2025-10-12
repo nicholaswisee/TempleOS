@@ -41,6 +41,7 @@ void pic_remap(void) {
 
 
 void main_interrupt_handler(struct InterruptFrame frame){
+
     switch (frame.int_number) {
 		// CPU Exceptions (https://wiki.osdev.org/Exceptions)
         case 0x0:  framebuffer_write(0, 0, '0', 0xC, 0); __asm__("hlt"); break; // Divide-by-zero
@@ -65,17 +66,16 @@ void main_interrupt_handler(struct InterruptFrame frame){
 
 
         // Hardware IRQ
-        case PIC1_OFFSET + IRQ_TIMER:
-            framebuffer_write(1, 0, 'T', 0xA, 0);
-            pic_ack(IRQ_TIMER);
-            break;
-
         case PIC1_OFFSET + IRQ_KEYBOARD:
             keyboard_isr();
             pic_ack(IRQ_KEYBOARD);
             break;
 
-        case PIC1_OFFSET + IRQ_CASCADE:
+		case PIC1_OFFSET + IRQ_TIMER:
+            pic_ack(IRQ_TIMER);
+            break;
+        
+		case PIC1_OFFSET + IRQ_CASCADE:
         case PIC1_OFFSET + IRQ_COM2:
         case PIC1_OFFSET + IRQ_COM1:
         case PIC1_OFFSET + IRQ_LPT2:
@@ -89,7 +89,6 @@ void main_interrupt_handler(struct InterruptFrame frame){
         case PIC2_OFFSET + IRQ_FPU:
         case PIC2_OFFSET + IRQ_PRIMARY_ATA:
         case PIC2_OFFSET + IRQ_SECOND_ATA:
-            framebuffer_write(2, 0, 'I', 0xA, 0);
             pic_ack(frame.int_number - PIC1_OFFSET);
             break;
 

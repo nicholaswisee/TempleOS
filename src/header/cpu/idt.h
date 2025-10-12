@@ -43,7 +43,7 @@ struct IDTGate {
     uint8_t _r_bit_3 : 1; 
     uint8_t dpl : 2;
     uint8_t present_bit : 1; 
-    uint8_t offset_high; 
+    uint16_t offset_high; 
 
 } __attribute__((packed));
 
