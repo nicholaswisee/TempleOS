@@ -17,6 +17,32 @@ const uint8_t fs_signature[BLOCK_SIZE] = {
     [BLOCK_SIZE-1] = 'k',
 };
 
+uint32_t inode_to_bgd(uint32_t inode){
+    return (inode - 1) / INODES_PER_GROUP;
+}
+
+uint32_t inode_to_local(uint32_t inode){
+    return (inode - 1) % INODES_PER_GROUP;
+}
+
+void read_inode(uint32_t inode_num, struct EXT2Inode *inode_out){
+    uint32_t bgd_index = inode_to_bgd(inode_num); 
+    uint32_t local_index = inode_to_local(inode_num); 
+
+    uint32_t inode_table_block = bgdt.table[bgd_index].bg_inode_table; 
+
+    // reading the inode table from the disk
+    struct BlockBuffer tempBuf; 
+    memset(tempBuf.buf, 0, BLOCK_SIZE);
+    read_blocks(tempBuf.buf, inode_table_block + (local_index / INODES_PER_TABLE), 1);
+
+    struct EXT2Inode *inode_table = (struct EXT2Inode *)tempBuf.buf;
+
+    *inode_out = inode_table[local_index % INODES_PER_TABLE];
+
+}
+
+
 void create_ext2(){
     struct BlockBuffer buf; 
     memset(buf.buf, 0, BLOCK_SIZE); 
@@ -162,6 +188,10 @@ char *get_entry_name(void *entry){
     return (char *)entry + sizeof(struct EXT2DirectoryEntry);
 }
 
+struct EXT2DirectoryEntry *get_directory_entry(void *ptr, uint32_t offset){
+    return (struct EXT2DirectoryEntry *)((uint8_t *)ptr + offset);
+}
+
 struct EXT2DirectoryEntry *get_next_directory_entry(struct EXT2DirectoryEntry *entry){
     return (struct EXT2DirectoryEntry *)((char *)entry + entry->rec_len);
 }
@@ -169,4 +199,47 @@ struct EXT2DirectoryEntry *get_next_directory_entry(struct EXT2DirectoryEntry *e
 uint16_t get_entry_record_len(uint8_t name_len){
     return ((8 + name_len + 3) & ~3);
 }
-//OPTIONAL: TODO -> IMPLEMENT EVERYTHING IN ext2.h
+
+uint32_t get_dir_first_child_offset(void *ptr){
+    struct EXT2DirectoryEntry *titik = get_directory_entry(ptr, 0);
+    struct EXT2DirectoryEntry *titiktitik = get_next_directory_entry(titik);
+    uint32_t offset = (uint32_t)((uint8_t *)titiktitik - (uint8_t *)ptr);
+    offset += titiktitik->rec_len;
+    return offset;
+}
+
+void init_directory_table(struct EXT2Inode *node, uint32_t inode, uint32_t parent_inode){
+    if (node->i_block[0] == 0){
+        return; 
+    }
+
+    uint32_t data_block_to_write = node->i_block[0];
+
+    struct BlockBuffer dir_data_buffer; 
+    memset(dir_data_buffer.buf, 0, BLOCK_SIZE); 
+
+    // init "." , sama aja kayak di create_ext2
+    struct EXT2DirectoryEntry *dot_entry = get_directory_entry(dir_data_buffer.buf, 0);
+    dot_entry->inode = inode; 
+    dot_entry->name_len = 1; 
+    dot_entry->file_type = EXT2_FT_DIR;
+    dot_entry->rec_len = get_entry_record_len(1); 
+    char *dot_name = get_entry_name(dot_entry); 
+    dot_name[0] = '.'; 
+
+    // init ".."
+    struct EXT2DirectoryEntry *dotdot_entry = get_next_directory_entry(dot_entry);
+    dotdot_entry->inode = parent_inode; 
+    dotdot_entry->name_len = 2; 
+    dotdot_entry->file_type = EXT2_FT_DIR;
+    dotdot_entry->rec_len = BLOCK_SIZE - dot_entry->rec_len; 
+    char *dotdot_name = get_entry_name(dotdot_entry); 
+    dotdot_name[0] = '.'; 
+    dotdot_name[1] = '.'; 
+
+    write_blocks(dir_data_buffer.buf, data_block_to_write, 1);
+
+}
+
+/*  =================== CRUD FUCTIONS ============== */
+

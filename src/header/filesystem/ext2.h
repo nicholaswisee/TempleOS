@@ -394,4 +394,26 @@ void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_b
  */
 void sync_node(struct EXT2Inode *node, uint32_t inode);
 
+/**
+ * @brief read a inode from the disk
+ * @param inode_num inode number
+ * @param inode_out pointer of inode
+ */
+void read_inode(uint32_t inode_num, struct EXT2Inode *inode_out);
+
+/**
+ * @brief check whether a inode is a directory
+ * @param inode inode to be checked
+ */
+bool if_dir_exist(uint32_t inode); 
+
+/**
+ * @brief check whether a inode is a file
+ * @param inode inode to be checked
+ * @attention will return false if inode is a directory
+ */
+void read_inode(uint32_t inode_num, struct EXT2Inode *inode_out);
+
+
+
 #endif
