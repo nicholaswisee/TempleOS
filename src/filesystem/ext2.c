@@ -161,7 +161,8 @@ void create_ext2(){
 
 }
 
-//Bernilai true jika komparasi nilai fs_signature dan boot sector menghasilkan inequality.
+/* ADDITIONAL EXT2.H IMPLEMENTATION */
+
 bool is_empty_storage(void){
     struct BlockBuffer temp;
     
@@ -169,6 +170,7 @@ bool is_empty_storage(void){
     read_blocks(temp.buf, BOOT_SECTOR, 1);
 
     return memcmp(temp.buf, fs_signature, BLOCK_SIZE) != 0;
+    //Bernilai true jika komparasi nilai fs_signature dan boot sector menghasilkan inequality.
 }
 
 void initialize_filesystem_ext2(void){
@@ -238,8 +240,160 @@ void init_directory_table(struct EXT2Inode *node, uint32_t inode, uint32_t paren
     dotdot_name[1] = '.'; 
 
     write_blocks(dir_data_buffer.buf, data_block_to_write, 1);
+}
+
+uint32_t find_entry_inode(struct EXT2DriverRequest *request, bool *checker){
+    if (request == NULL || request->name == NULL || checker == NULL) {
+        return 0; // Invalid arguments
+    }
+
+    struct EXT2Inode parent_inode;
+    read_inode(request->parent_inode, &parent_inode);
+
+    if (!(parent_inode.i_mode & EXT2_S_IFDIR)){
+        return 0; 
+    }
+
+    struct BlockBuffer block_data; 
+
+    for (int i = 0; i < 12; i++){
+        uint32_t block_num = parent_inode.i_block[i];
+
+        if (block_num == 0){
+            continue; 
+        }
+
+        read_blocks(block_data.buf, block_num, 1); 
+
+        uint32_t current_offset = 0; 
+
+        struct EXT2DirectoryEntry *entry = get_directory_entry(block_data.buf, current_offset);
+
+        while (current_offset < BLOCK_SIZE){
+            if (entry->inode == 0){
+                if (entry->name_len == request->name_len){
+                    if (memcmp(request->name, get_entry_name(entry), request->name_len) == 0){
+                        *checker = (entry->file_type == EXT2_FT_REG_FILE);
+                        return entry->inode; 
+                    }
+                }
+            }
+        }
+
+        if (entry->rec_len == 0){
+            break;
+        }
+        current_offset += entry->rec_len;
+        entry = get_next_directory_entry(entry);
+    }
+
+    return 0;
 
 }
 
 /*  =================== CRUD FUCTIONS ============== */
+int8_t read_directory(struct EXT2DriverRequest *prequest){
+    if(!prequest || !prequest->buf){
+        return -1; 
+    }
+
+    struct EXT2Inode parent_inode; 
+    read_inode(prequest->parent_inode, &parent_inode);
+
+    if (!(parent_inode.i_mode & EXT2_S_IFDIR)){
+        return -1; // not a Dir
+    }
+
+    uint32_t inode_num = find_entry_in_directory(prequest->parent_inode, prequest->name, prequest->name_len);
+
+    if (inode_num == 0){
+        return -2; 
+    }
+
+    struct EXT2Inode entry_inode; 
+
+    read_inode(inode_num, &entry_inode);
+
+    return 0; 
+}
+
+int8_t read(struct EXT2DriverRequest request){
+    if (request.name == NULL || request.name_len == 0 || request.parent_inode == 0) {
+        return -1; // Invalid request parameters
+    }
+
+    struct EXT2DriverRequest find_request_params; 
+    find_request_params.parent_inode = request.parent_inode;
+    find_request_params.name = request.name;
+    find_request_params.name_len = request.name_len;
+    find_request_params.is_directory = false;
+    find_request_params.buf = NULL;
+    find_request_params.buffer_size = 0;
+
+    bool checker; // check wheter type is correct or unknown 
+
+    uint32_t inode_num = find_entry_node(&find_request_params, &checker);
+
+    if (inode_num == 0){
+        return -2; //using negs biar bisa !() 
+    }
+    if (!checker){
+        return -3;
+    }
+
+    struct EXT2Inode file_inode_data; 
+    read_inode(inode_num, &file_inode_data);
+
+    if (file_inode_data.i_mode & EXT2_S_IFDIR){
+        return -3; 
+    }
+
+    uint32_t data_block_to_read = file_inode_data.i_size;
+    uint32_t blocks_read = 0; 
+
+    if (request.buffer_size < data_block_to_read){
+        data_block_to_read = request.buffer_size;
+    }
+
+    if (data_block_to_read == 0){
+        return 0; 
+    }
+
+    struct BlockBuffer data_block_buffer; 
+    
+    // READ FILE
+    uint8_t *out_buf = (uint8_t *)request.buf;
+    uint32_t bytes_copied = 0;
+    uint8_t block_buffer[BLOCK_SIZE];
+
+    for (int i = 0; i < 12; ++i){
+
+        if (bytes_copied >= data_block_to_read){
+            break;
+        }
+        if (file_inode_data.i_block[i] == 0){
+            continue; 
+        }
+
+        read_blocks(block_buffer, file_inode_data.i_block[i], 1);
+        uint32_t bytes_left_to_copy = data_block_to_read - bytes_copied;
+        uint32_t bytes_to_copy = bytes_left_to_copy;
+
+        if (bytes_to_copy > BLOCK_SIZE){
+            bytes_to_copy = BLOCK_SIZE;
+        }
+        memcpy(out_buf, block_buffer, bytes_to_copy);
+
+        out_buf += bytes_to_copy;
+        bytes_copied += bytes_to_copy;
+    }
+    return 0;
+}
+
+
+
+/*=========================  =======================*/
+
+
+
 

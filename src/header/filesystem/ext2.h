@@ -307,6 +307,8 @@ void initialize_filesystem_ext2(void);
  */
 bool is_directory_empty(uint32_t inode);
 
+uint32_t find_entry_inode(struct EXT2DriverRequest *request, bool *checker);
+
 
 
 /* =============================== CRUD FUNC ======================================== */
@@ -412,8 +414,5 @@ bool if_dir_exist(uint32_t inode);
  * @param inode inode to be checked
  * @attention will return false if inode is a directory
  */
-void read_inode(uint32_t inode_num, struct EXT2Inode *inode_out);
-
-
 
 #endif
