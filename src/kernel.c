@@ -6,8 +6,10 @@
 #include "header/cpu/interrupt.h"
 #include "header/cpu/idt.h"
 #include "header/driver/keyboard.h"
-#include "header/filesystem/disk.h"
+#include "header/driver/disk.h"
 #include "header/cpu/portio.h"
+#include "header/filesystem/ext2.h"
+
 
 void kernel_setup(void) {
     // uint32_t a;
@@ -64,17 +66,18 @@ void kernel_setup(void) {
     //         framebuffer_set_cursor(row, col);
     //     }
     // }
-    char my_data[512];
-    for (int i = 0; i < 512; i++){
-        my_data[i]= 'A'; 
-    }
+    // char my_data[512];
+    // for (int i = 0; i < 512; i++){
+    //     my_data[i]= 'A'; 
+    // }
 
-    const char* message = "Hello from OS2025!";
-    for (int i = 0; message[i] != '\0'; i++) {
-        my_data[i] = message[i];
-    }
+    // const char* message = "Hello from OS2025!";
+    // for (int i = 0; message[i] != '\0'; i++) {
+    //     my_data[i] = message[i];
+    // }
 
-    write_blocks(my_data, 0, 1);
-
+    // write_blocks(my_data, 0, 1);
+    initialize_filesystem_ext2();
+    while(1);
 
 }
