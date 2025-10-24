@@ -57,7 +57,7 @@ void create_ext2(){
 
     //refer to Book page 79 OR https://www.science.smith.edu/~nhowe/262/oldlabs/ext2.html#super
     uint32_t blocks_used_per_group = 1 /* block bitmap*/ + 1 /*inode bitmap*/ + INODES_TABLE_BLOCK_COUNT; 
-    
+	
     superblock.s_free_blocks_count = superblock.s_blocks_count - (blocks_used_per_group * GROUPS_COUNT);
     superblock.s_free_inodes_count = superblock.s_inodes_count - 1; // 1 used by root earlier 
 
@@ -270,7 +270,7 @@ uint32_t find_entry_inode(struct EXT2DriverRequest *request, bool *checker){
         struct EXT2DirectoryEntry *entry = get_directory_entry(block_data.buf, current_offset);
 
         while (current_offset < BLOCK_SIZE){
-            if (entry->inode == 0){
+            if (entry->inode != 0){
                 if (entry->name_len == request->name_len){
                     if (memcmp(request->name, get_entry_name(entry), request->name_len) == 0){
                         *checker = (entry->file_type == EXT2_FT_REG_FILE);
@@ -304,17 +304,52 @@ int8_t read_directory(struct EXT2DriverRequest *prequest){
         return -1; // not a Dir
     }
 
-    uint32_t inode_num = find_entry_in_directory(prequest->parent_inode, prequest->name, prequest->name_len);
+	// Initialize the buffer to store directory entries
+    uint8_t* buffer = (uint8_t*)prequest->buf;
+    uint32_t buffer_offset = 0;
+    uint32_t buffer_size = prequest->buffer_size;
 
-    if (inode_num == 0){
-        return -2; 
-    }
+	uint8_t block[BLOCK_SIZE];
+    uint32_t entries_found = 0;
+    uint32_t real_entries = 0; // Count only non-special entries
 
-    struct EXT2Inode entry_inode; 
+	for (int i = 0; i < 12 && parent_inode.i_block[i] != 0; i++) {
+		read_blocks(block, parent_inode.i_block[i], 1);
+		uint32_t offset = 0;
 
-    read_inode(inode_num, &entry_inode);
+		while (offset < BLOCK_SIZE) {
+			struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)(block + offset);
+			if (entry->inode == 0) {
+				offset += entry->rec_len;
+				continue;
+			}
 
-    return 0; 
+			if (buffer_offset + entry->rec_len> buffer_size) {
+				// Not enough space in the buffer
+				return -2; 
+			}
+
+			// Copy the entire directory entry including padding
+			memcpy(buffer + buffer_offset, entry, entry->rec_len);
+
+
+			// Check if this is a special entry (. or ..)
+            char entry_name[256] = {0};
+            memcpy(entry_name, (uint8_t*)entry + sizeof(struct EXT2DirectoryEntry), entry->name_len);
+            entry_name[entry->name_len] = '\0';
+            
+            bool is_special = (strcmp(entry_name, ".") == 0) || (strcmp(entry_name, "..") == 0);
+            if (!is_special) {
+                real_entries++; // Only count non-special entries
+            }
+            
+            buffer_offset += entry->rec_len;
+            entries_found++;
+            offset += entry->rec_len;
+		}
+	}
+
+    return entries_found > 0 ? 0 : 1; // 0 = has files, 1 = empty (only . and ..)
 }
 
 int8_t read(struct EXT2DriverRequest request){

@@ -12,6 +12,7 @@
     "framebuffer.h": "c",
     "portio.h": "c",
     "interrupt.h": "c",
-    "idt.h": "c"
+    "idt.h": "c",
+    "disk.h": "c"
   }
 }
