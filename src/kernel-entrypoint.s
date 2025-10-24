@@ -1,12 +1,15 @@
-global loader       ; the entry symbol for ELF
-global load_gdt     ; load GDT table
-extern kernel_setup ; kernel
+global loader                        ; the entry symbol for ELF
+global load_gdt                      ; load GDT table
+global set_tss_register              ; set tss register to GDT entry
+extern kernel_setup                  ; kernel
+extern _paging_kernel_page_directory ; kernel page directory
 
-KERNEL_STACK_SIZE equ 2097152           ; size of stack in bytes
-MAGIC_NUMBER      equ 0x1BADB002     ; define the magic number constant
-FLAGS             equ 0x0            ; multiboot flags
-CHECKSUM          equ -MAGIC_NUMBER  ; calculate the checksum
-                                     ; (magic number + checksum + flags should equal 0)
+KERNEL_VIRTUAL_BASE equ 0xC0000000    ; kernel virtual memory
+KERNEL_STACK_SIZE equ 2097152         ; size of stack in bytes
+MAGIC_NUMBER      equ 0x1BADB002      ; define the magic number constant
+FLAGS             equ 0x0             ; multiboot flags
+CHECKSUM          equ -MAGIC_NUMBER   ; calculate the checksum
+                                      ; (magic number + checksum + flags should equal 0)
 
 section .bss
 align 4                              ; align at 4 bytes
@@ -20,14 +23,43 @@ align 4                              ; the code must be 4 byte aligned
     dd CHECKSUM                      ; and the checksum
 
 
-section .text                                  ; start of the text (code) 
-loader:                                        ; the loader label (defined as entry point in linker script)
-    mov  esp, kernel_stack + KERNEL_STACK_SIZE ; setup stack register to proper location
+section .setup.text
+loader:
+    ; Set CR3 to kernel page directory (physical address)
+    mov eax, _paging_kernel_page_directory - KERNEL_VIRTUAL_BASE
+    mov cr3, eax
+
+    ; Enable 4 MiB pages
+    mov eax, cr4
+    or  eax, 0x00000010                 ; set CR4.PSE
+    mov cr4, eax
+
+    ; Enable paging
+    mov eax, cr0
+    or  eax, 0x80000000                 ; set CR0.PG
+    mov cr0, eax
+
+    ; Jump to higher-half
+    lea eax, [loader_virtual]
+    jmp eax
+
+loader_virtual:
+    ; Remove identity mapping and flush TLB for first page
+    mov dword [_paging_kernel_page_directory], 0
+    invlpg [0]
+
+    ; Set up stack
+    mov esp, kernel_stack + KERNEL_STACK_SIZE
+
+    ; Call kernel C entry point
     call kernel_setup
-.loop:
-    jmp .loop                                  ; loop forever
+
+.halt:
+    hlt
+    jmp .halt
 
 
+section .text                            ; start of the text (code) section
 ; More details: https://en.wikibooks.org/wiki/X86_Assembly/Protected_Mode
 load_gdt:
     cli
@@ -48,4 +80,9 @@ flush_cs:
     mov ss, ax
     mov ds, ax
     mov es, ax
+    ret
+
+set_tss_register:
+    mov ax, 0x28 | 0
+    ltr ax
     ret
