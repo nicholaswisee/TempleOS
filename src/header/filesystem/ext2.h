@@ -378,16 +378,68 @@ void deallocate_blocks(void *loc, uint32_t blocks);
 uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuffer *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded);
 
 /**
- * @brief write node->block in the given node, will allocate
- * at least node->blocks number of blocks, if first 12 item of node-> block
- * is not enough, will use indirect blocks
- * @param ptr the buffer that needs to be written
- * @param node pointer of the node
- * @param preffered_bgd it is located at the node inode bgd
+ * @brief allocate and write file blocks into inode (direct, single, double, triple)
  * 
- * @attention only implement until doubly indirect block, if you want to implement triply indirect block please increase the storage size to at least 256MB
+ * This is the main entry point for file data allocation in the EXT2 filesystem.
+ * It writes the content of a buffer into the blocks referenced by the inode.
+ * 
+ * - The first 12 blocks of i_block[] are direct data blocks.
+ * - The 13th block (i_block[12]) points to a single indirect block.
+ * - The 14th block (i_block[13]) points to a double indirect block.
+ * - The 15th block (i_block[14]) points to a triple indirect block.
+ * 
+ * The function will allocate new data blocks as needed and update the inode fields:
+ * - i_size : total file size in bytes
+ * - i_blocks : number of 512-byte sectors used
+ * 
+ * @param ptr pointer to buffer containing file data
+ * @param node pointer to the inode structure
+ * @param prefered_bgd index of preferred block group descriptor to allocate blocks from
+ * 
+ * @attention this function supports up to triply-indirect blocks.
+ * For real EXT2, triple-indirect addressing allows files larger than 2GB with 4KB block size.
+ * In this project, due to limited disk space (4MB), this serves as a conceptual implementation.
  */
 void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_bgd);
+
+/**
+ * @brief allocate a free data block from the disk in the corresponding block group
+ * 
+ * This function scans the block bitmap in the given block group descriptor (BGD)
+ * to find the first available (free) data block. When found, it marks the bit as used,
+ * updates both the superblock and BGD metadata (free block count), and returns the 
+ * absolute block number that can be used for writing file or directory data.
+ * 
+ * If no block is available in the current BGD, the function should continue searching
+ * in the next available BGD.
+ * 
+ * @param bgd_index index of the block group descriptor to allocate from
+ * @return uint32_t the allocated block number, or 0 if allocation failed
+ */
+uint32_t allocate_free_block(uint32_t bgd_index);
+
+/**
+ * @brief Recursively allocate indirect blocks (single, double, triple)
+ * 
+ * This function is used by allocate_node_blocks() to handle files that are larger 
+ * than 12 direct blocks. It allocates data in a recursive manner:
+ * - depth = 1 → single indirect block (1 level pointer)
+ * - depth = 2 → double indirect block (2 levels pointer)
+ * - depth = 3 → triple indirect block (3 levels pointer)
+ * 
+ * For each level, the function creates a new block table containing pointers to 
+ * either more tables (if depth > 1) or to actual data blocks (if depth == 1). 
+ * Each block table entry holds 32-bit block addresses.
+ * 
+ * The recursion stops when all data (up to inode->i_size) has been written.
+ * 
+ * @param block_ptr pointer to the current block pointer (e.g. &inode->i_block[13])
+ * @param depth number of indirection levels remaining (1, 2, or 3)
+ * @param src pointer to the buffer containing file data to write
+ * @param bytes_written pointer to the number of bytes already written
+ * @param total_size total file size to be written (in bytes)
+ */
+void allocate_indirect_block(uint32_t *block_ptr, uint32_t depth, uint8_t *src, uint32_t *bytes_written, uint32_t total_size);
 
 /**
  * @brief update the node to the disk
