@@ -756,7 +756,85 @@ int8_t read(struct EXT2DriverRequest request){
     return 0;
 }
 
+int8_t delete(struct EXT2DriverRequest request) {
+    // 1. Validasi parameter dasar
+    if (request.name == NULL || request.name_len == 0 || request.parent_inode == 0) {
+        return -1; // invalid request
+    }
 
+    // 2. Pastikan parent inode valid dan bertipe directory
+    struct EXT2Inode parent_inode;
+    read_inode(request.parent_inode, &parent_inode);
+    if (!(parent_inode.i_mode & EXT2_S_IFDIR)) {
+        return 3; // parent bukan directory
+    }
+
+    // 3. Temukan inode dari entry yang ingin dihapus
+    bool is_file;
+    uint32_t target_inode_num = find_entry_inode(&request, &is_file);
+    if (target_inode_num == 0) {
+        return 1; // tidak ditemukan
+    }
+
+    struct EXT2Inode target_inode;
+    read_inode(target_inode_num, &target_inode);
+
+    // 4. Kalau dia folder, pastikan kosong
+    if (target_inode.i_mode & EXT2_S_IFDIR) {
+        if (!is_directory_empty(target_inode_num)) {
+            return 2; // folder tidak kosong
+        }
+    }
+
+    // 5. Dealokasi semua blok (direct, single, double, triple indirect)
+    deallocate_node(target_inode_num);
+
+    // 6. Hapus entry dari parent directory
+    struct BlockBuffer block_data;
+    for (uint32_t i = 0; i < 12; i++) {
+        uint32_t block_num = parent_inode.i_block[i];
+        if (block_num == 0) continue;
+
+        read_blocks(block_data.buf, block_num, 1);
+        uint32_t offset = 0;
+
+        struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)block_data.buf;
+        struct EXT2DirectoryEntry *prev = NULL;
+
+        while (offset < BLOCK_SIZE) {
+            if (entry->inode != 0 &&
+                entry->name_len == request.name_len &&
+                memcmp(get_entry_name(entry), request.name, request.name_len) == 0) {
+
+                if (prev) {
+                    // extend prev entry supaya menutupi yang dihapus
+                    prev->rec_len += entry->rec_len;
+                } else {
+                    // kalau dia entry pertama, kosongkan saja inode-nya
+                    entry->inode = 0;
+                }
+
+                write_blocks(block_data.buf, block_num, 1);
+                goto cleanup;
+            }
+
+            if (entry->rec_len == 0) break;
+            offset += entry->rec_len;
+            prev = entry;
+            entry = get_next_directory_entry(entry);
+        }
+    }
+
+cleanup:
+    // 7. Update metadata superblock dan bgdt di disk
+    struct BlockBuffer buf;
+    memcpy(buf.buf, &superblock, sizeof(superblock));
+    write_blocks(buf.buf, 1, 1);
+    memcpy(buf.buf, &bgdt, sizeof(bgdt));
+    write_blocks(buf.buf, 2, 1);
+
+    return 0; // sukses
+}
 
 /*=========================  =======================*/
 
