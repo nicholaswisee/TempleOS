@@ -278,13 +278,12 @@ uint32_t find_entry_inode(struct EXT2DriverRequest *request, bool *checker){
                     }
                 }
             }
+			if (entry->rec_len == 0){
+				break;
+			}
+			current_offset += entry->rec_len;
+			entry = get_next_directory_entry(entry);
         }
-
-        if (entry->rec_len == 0){
-            break;
-        }
-        current_offset += entry->rec_len;
-        entry = get_next_directory_entry(entry);
     }
 
     return 0;
