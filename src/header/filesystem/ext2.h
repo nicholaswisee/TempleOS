@@ -41,6 +41,14 @@
 #define EXT2_FT_DIR 2 // Directory
 #define EXT2_FT_NEXT 3 // Character Special File
 
+
+#define EXT2_NDIR_BLOCKS 12
+#define EXT2_IND_BLOCK 12 
+#define EXT2_DIND_BLOCK 13
+#define EXT2_TIND_BLOCK 14 
+#define EXT2_N_BLOCKS 15
+#define NUM_POINTERS_PER_BLOCK (BLOCK_SIZE / sizeof(uint32_t))
+
 /**
  * EXT2DriverRequest
  * Derived dand modified from FAT32DriverRequest legacy IF2130 OS 
@@ -466,5 +474,9 @@ bool if_dir_exist(uint32_t inode);
  * @param inode inode to be checked
  * @attention will return false if inode is a directory
  */
+
+ 
+static bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
+
 
 #endif

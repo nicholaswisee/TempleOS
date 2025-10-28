@@ -683,6 +683,27 @@ int8_t read_directory(struct EXT2DriverRequest *prequest){
     return entries_found > 0 ? 0 : 1; // 0 = has files, 1 = empty (only . and ..)
 }
 
+
+static bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf)
+{
+    if (*bytes_copied_so_far >= total_bytes_to_read){
+        return true; 
+    }
+
+    uint32_t bytes_remaining = total_bytes_to_read - *bytes_copied_so_far;
+    uint32_t bytes_to_copy_this_iter = BLOCK_SIZE;
+
+    if (bytes_to_copy_this_iter > bytes_remaining){
+        bytes_to_copy_this_iter = bytes_remaining;
+    }
+
+    // Salin ke buffer request pada offset yang benar
+    memcpy((char*)request_buf + *bytes_copied_so_far, source_block_buffer, bytes_to_copy_this_iter);
+    *bytes_copied_so_far += bytes_to_copy_this_iter;
+
+    return (*bytes_copied_so_far >= total_bytes_to_read);
+}
+
 int8_t read(struct EXT2DriverRequest request){
     if (request.name == NULL || request.name_len == 0 || request.parent_inode == 0) {
         return -1; // Invalid request parameters
@@ -714,44 +735,71 @@ int8_t read(struct EXT2DriverRequest request){
         return -3; 
     }
 
-    uint32_t data_block_to_read = file_inode_data.i_size;
-    uint32_t blocks_read = 0; 
+    uint32_t bytes_copied_so_far = 0;
 
-    if (request.buffer_size < data_block_to_read){
-        data_block_to_read = request.buffer_size;
+    uint32_t total_bytes_to_read_from_file = file_inode_data.i_size; 
+
+    if (request.buffer_size < total_bytes_to_read_from_file){
+        total_bytes_to_read_from_file = request.buffer_size; 
     }
 
-    if (data_block_to_read == 0){
+    if(total_bytes_to_read_from_file == 0){
         return 0; 
     }
 
     struct BlockBuffer data_block_buffer; 
-    
-    // READ FILE
-    uint8_t *out_buf = (uint8_t *)request.buf;
-    uint32_t bytes_copied = 0;
-    uint8_t block_buffer[BLOCK_SIZE];
+    struct BlockBuffer indirect_block_buffer_1; 
+    struct BlockBuffer indirect_block_buffer_2; 
+    struct BlockBuffer indirect_block_buffer_3;
 
-    for (int i = 0; i < 12; ++i){
+    const uint32_t pointers_per_block = BLOCK_SIZE / sizeof(uint32_t);
 
-        if (bytes_copied >= data_block_to_read){
-            break;
+    // 1. Direct Blocks 
+    for (int i = 0; i < EXT2_NDIR_BLOCKS; i++){
+        if (file_inode_data.i_block[i] == 0) continue; 
+        if (bytes_copied_so_far >= total_bytes_to_read_from_file) break; 
+
+        read_blocks(data_block_buffer.buf, file_inode_data.i_block[i], 1);
+
+        if(copy_block_data(data_block_buffer.buf, &bytes_copied_so_far, total_bytes_to_read_from_file, request.buf)) return 0;    
+    }
+    // 2. Single Indirect Block
+    if (bytes_copied_so_far < total_bytes_to_read_from_file && file_inode_data.i_block[EXT2_IND_BLOCK] != 0){
+        read_blocks(indirect_block_buffer_1.buf, file_inode_data.i_block[EXT2_IND_BLOCK], 1);
+        uint32_t *lvl1_pointer = (uint32_t*)indirect_block_buffer_1.buf;
+
+        for (int i = 0; i < pointers_per_block; i++){
+            if (lvl1_pointer[i] == 0) continue;
+            if (bytes_copied_so_far >= total_bytes_to_read_from_file) break;
+
+            read_blocks(data_block_buffer.buf, lvl1_pointer[i], 1);
+            if (copy_block_data(data_block_buffer.buf, &bytes_copied_so_far, total_bytes_to_read_from_file, request.buf)) return 0;        
         }
-        if (file_inode_data.i_block[i] == 0){
-            continue; 
+    }
+    // 3. Double Indirect Block 
+    if (bytes_copied_so_far < total_bytes_to_read_from_file && file_inode_data.i_block[EXT2_DIND_BLOCK] != 0){
+        read_blocks(indirect_block_buffer_2.buf, file_inode_data.i_block[EXT2_DIND_BLOCK], 1);
+        uint32_t *lvl2_pointer = (uint32_t*)indirect_block_buffer_2.buf;
+
+        for (uint32_t i = 0; i < pointers_per_block; i++){
+            if (lvl2_pointer[i] == 0) continue;
+            if (bytes_copied_so_far >= total_bytes_to_read_from_file) break;
+
+            read_blocks(indirect_block_buffer_1.buf, lvl2_pointer[i], 1);
+            uint32_t *lvl1_pointer = (uint32_t*)indirect_block_buffer_1.buf;
+
+            for (uint32_t j = 0; j < pointers_per_block; j++){
+                if (lvl1_pointer[j] == 0) continue;
+                if (bytes_copied_so_far >= total_bytes_to_read_from_file) break;
+
+                read_blocks(data_block_buffer.buf, lvl1_pointer[j], 1);
+                if (copy_block_data(data_block_buffer.buf, &bytes_copied_so_far, total_bytes_to_read_from_file, request.buf)) return 0;            
+            }
+
+            if (bytes_copied_so_far >= total_bytes_to_read_from_file) break;
+
         }
 
-        read_blocks(block_buffer, file_inode_data.i_block[i], 1);
-        uint32_t bytes_left_to_copy = data_block_to_read - bytes_copied;
-        uint32_t bytes_to_copy = bytes_left_to_copy;
-
-        if (bytes_to_copy > BLOCK_SIZE){
-            bytes_to_copy = BLOCK_SIZE;
-        }
-        memcpy(out_buf, block_buffer, bytes_to_copy);
-
-        out_buf += bytes_to_copy;
-        bytes_copied += bytes_to_copy;
     }
     return 0;
 }
