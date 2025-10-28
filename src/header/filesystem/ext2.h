@@ -474,9 +474,17 @@ bool if_dir_exist(uint32_t inode);
  * @param inode inode to be checked
  * @attention will return false if inode is a directory
  */
+bool if_file_exist(uint32_t inode);
 
- 
-static bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
+/**
+ * @brief copy data from a source block buffer to a request buffer
+ * @param source_block_buffer pointer to the source block buffer
+ * @param bytes_copied_so_far pointer to the number of bytes copied so far
+ * @param total_bytes_to_read total number of bytes to read
+ * @param request_buf pointer to the request buffer
+ * @return true if successful, false otherwise
+ */
+bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
 
 
 #endif
