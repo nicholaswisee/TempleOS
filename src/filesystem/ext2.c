@@ -293,6 +293,58 @@ uint32_t inode_to_local(uint32_t inode){
     return (inode - 1) % INODES_PER_GROUP;
 }
 
+// allocate empty inode, nyari nyari bitmap kosong
+uint32_t allocate_node(void) {
+	struct BlockBuffer tempBuff;
+	memset(&tempBuff, 0, sizeof(tempBuff));
+
+	// Menghitung jumlah block group, inodes per group dan total dari inode
+	uint32_t groups_count = superblock.s_blocks_count / superblock.s_blocks_per_group;
+    uint32_t inodes_per_group = superblock.s_inodes_per_group;
+    uint32_t total_inodes = superblock.s_inodes_count;
+
+	// Iterasi tiap block group
+	for (uint32_t i = 0; i < groups_count; i++) {
+		// baca block inode bitmap dari block group
+		memset(&tempBuff, 0, BLOCK_SIZE);
+		uint32_t inode_bitmap_block = blockGroupDescriptorTable.table[i].bg_inode_bitmap;
+		read_blocks(&tempBuff, inode_bitmap_block, 1);
+
+		// hitung jumlah inode valid
+		uint32_t remaining_inodes = total_inodes - i * inodes_per_group;
+		uint32_t inodes_this_group = (remaining_inodes < inodes_per_group) ? remaining_inodes : inodes_per_group;
+
+        // Mencari bit kosong pada inode bitmap
+        for (uint32_t j = 0; j < inodes_this_group; j++) {
+            uint32_t byte_index = j / 8;
+            uint32_t bit_index = j % 8;
+
+            if ((tempBuff.buf[byte_index] & (1 << bit_index)) == 0) {
+                // Menandai bit inode ini sudah dipakai
+                tempBuff.buf[byte_index] |= (1 << bit_index);
+                write_blocks(&tempBuff, inode_bitmap_block, 1);
+
+                // Menghitung nomor inode global
+                uint32_t inode_global_num = i * inodes_per_group + j + 1;
+
+                // Update free inode count di bgdt
+                blockGroupDescriptorTable.table[i].bg_free_inodes_count--;
+                memset(&tempBuff, 0, BLOCK_SIZE);
+                memcpy(tempBuff.buf, &blockGroupDescriptorTable, sizeof(blockGroupDescriptorTable));
+                write_blocks(tempBuff.buf, 2, 1);
+
+                // Update free inode count di superblock
+                memset(&tempBuff, 0, BLOCK_SIZE);
+                memcpy(tempBuff.buf, &superblock, sizeof(superblock));
+                write_blocks(tempBuff.buf, 1, 1);
+
+                return inode_global_num;
+            }
+        }
+    }
+
+    return 0; // Semua inode sudah terpakai
+}
 
 
 void init_directory_table(struct EXT2Inode *node, uint32_t inode, uint32_t parent_inode){
@@ -790,4 +842,75 @@ int8_t read(struct EXT2DriverRequest request){
     return 0;
 
 
+}
+
+int8_t write(struct EXT2DriverRequest *request){
+	// 1. Validasi request dasar
+	if (!request || !request->name || request->name_len == 0) {
+		return -1;
+	}
+	
+    if (!request->is_directory && request->buffer_size > 0 && !request->buf) {
+        return -1; // Buffer untuk data file tidak ada padahal buffer_size > 0
+    }
+
+    // 2. Validasi parent inode
+    if (request->parent_inode == 0 || request->parent_inode > (INODES_PER_GROUP * GROUPS_COUNT)) {
+        return 2; // Invalid parent folder inode number
+    }
+
+	// Periksa apakah parent inode adalah direktori
+    // Asumsi if_dir_exist mengembalikan true jika direktori dan ada, false sebaliknya.
+    // Fungsi if_dir_exist Anda sebelumnya sudah membaca inode parent.
+	struct EXT2Inode parent_inode_data;
+    read_inode(request->parent_inode, &parent_inode_data);
+    if (((parent_inode_data.i_mode & 0xF000) != EXT2_S_IFDIR)) {
+        return 2; // Parent bukan direktori
+    }
+	
+	if (!if_dir_exist(request->parent_inode)) return 2;
+
+	// 3. Mengecek apakah entry dengan nama sama sudah ada atau belum
+    bool is_valid_file = true;
+	uint32_t inode_req = find_entry_inode(request, &is_valid_file);
+	if (inode_req != 0) return 1;
+
+
+	// 4. Alokasi inode baru
+    uint32_t new_inode_num = allocate_node();
+    if (new_inode_num == 0) {
+        return -1; // Gagal alokasi inode
+    }
+
+    // 5. Inisialisasi struct EXT2Inode baru di memori
+    struct EXT2Inode new_inode; 
+    memset(&new_inode, 0, sizeof(struct EXT2Inode));
+
+	// 6. Set mode dan data untuk inode baru
+	if (request->buffer_size > 0) {
+		new_inode.i_mode = EXT2_S_IFREG;
+        new_inode.i_size = request->buffer_size;
+        // Hitung jumlah blok yang dibutuhkan (ceil)
+        uint32_t num_blocks = (request->buffer_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
+        uint32_t remaining_size = request->buffer_size;
+        uint8_t *buf_ptr = (uint8_t *)request->buf;
+        uint32_t written_blocks = 0;
+
+		// Direct Blocks
+		uint32_t n_direct = (num_blocks > 12) ? 12 : num_blocks;
+        for (uint32_t i = 0; i < n_direct; i++) {
+            uint32_t blk = allocate_block();
+            if (blk == 0) return -1;
+            new_inode.i_block[i] = blk;
+            uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+            write_blocks(buf_ptr, blk, 1);
+            buf_ptr += to_write;
+            remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;
+            written_blocks++;
+        }
+
+	}
+
+
+	return 0;
 }
