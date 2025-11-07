@@ -5,6 +5,8 @@
 #include "../header/filesystem/ext2.h"
 
 
+// big credits to: Faza's kasuh Nayaka Dzulfaqqar GOAT IF'23 almost everything here is taught by the man himself 
+
 void strcpy(char* dest, const char* src) {
     while (*src) {
         *dest++ = *src++;
@@ -369,7 +371,7 @@ int8_t read_directory(struct EXT2DriverRequest *request){
             if (dir_entry->inode == 0 && dir_entry->rec_len == 0) break; 
             if (dir_entry->rec_len == 0) {
                 entry_found = false; 
-                goto search_in_parent_done; // assume doesn't exist; goto done handler  
+                goto search_in_parent_dir_done; // assume doesn't exist; goto done handler  
             }
 
             if (dir_entry->inode != 0){
@@ -379,7 +381,7 @@ int8_t read_directory(struct EXT2DriverRequest *request){
                     target_dir_inode_num = dir_entry->inode; 
                     target_entry_file_type = dir_entry->file_type; 
                     entry_found = true;
-                    goto search_in_parent_done; 
+                    goto search_in_parent_dir_done; 
                 }
 
             }
@@ -452,7 +454,7 @@ int8_t read_directory(struct EXT2DriverRequest *request){
 
     // implement search done 
 
-search_in_parent_done:
+    search_in_parent_dir_done:
     if (!entry_found){
         return 2; // not found 
     }
@@ -462,18 +464,330 @@ search_in_parent_done:
     struct EXT2InodeTable target_inode_table_data;
     read_blocks(&target_inode_table_data, target_inode_table_logical, INODES_TABLE_BLOCK_COUNT);
     struct EXT2Inode *target_node = &target_inode_table_data.table[target_local];
+    
+    // cek apkah target adalah foler 
+    if (!(target_node->i_mode & EXT2_S_IFDIR) || target_entry_file_type != EXT2_FT_DIR){
+        return 1; // bukan folder 
+    }
 
-    if (!(target_node->i_mode ()))
+    // periksa ukuran buffer, harus cukup dalam inode 
+    if (request->buffer_size < target_node->i_size){
+        return -1; // buffer gak cukup 
+    }
 
+    // saling struktur inode ke buffer req 
+    memcpy(request->buf, target_node, sizeof(struct EXT2Inode));
 
+    // if buffer > inode size, zero the rest
+    if (request->buffer_size > target_node->i_size){
+        memset((uint8_t *)request->buf + sizeof(struct EXT2Inode), 0, request->buffer_size - sizeof(struct EXT2Inode));
+    }
 
+    request->parent_inode = target_dir_inode_num; 
+
+    return 0; // success 
 }
+
+
+
+
 
 
 
 
 /*=========================  =======================*/
 
+// TODO: print functions: print_directory_entries(uint32_t inode_number), list_files_in_dir(struct EXT2DriverRequest *request), 
+
+// TODO: PATHING FILES; found_path_to_file(struct EXT2DriverRequest *request)
+
+// 
 
 
+int8_t read(struct EXT2DriverRequest request){
+    memset(request.buf, 0, request.buffer_size);
 
+    if (request.name == 0) return -1; 
+
+    // cari inode file di parent dir 
+
+    uint32_t parent_inode_num = request.parent_inode;
+    uint32_t parent_bgd = inode_to_bgd(parent_inode_num);
+    uint32_t parent_local = inode_to_local(parent_inode_num);
+    if (parent_inode_num == 0) return -1;
+
+    // Membaca inode table dari BGD untuk parent
+    uint32_t parent_inode_table_lba = blockGroupDescriptorTable.table[parent_bgd].bg_inode_table;
+    struct EXT2InodeTable parent_inode_table; 
+    read_blocks(&parent_inode_table, parent_inode_table_lba, INODES_TABLE_BLOCK_COUNT);
+    struct EXT2Inode *parent_node = &parent_inode_table.table[parent_local];
+
+    /**
+     * Ambil disk address
+     * Read seluruh inode dari disk 
+     * Ambil pointer dari inode parent spesifiik yang memiliki addr request 
+     */
+    // case IF parent is dir 
+    if ((parent_node->i_mode & 0xF000) != EXT2_S_IFDIR) return 1;
+
+    uint32_t target_file_inode_num = 0; 
+    bool entry_found = false;
+    struct BlockBuffer dir_data_block_buf; // membaca block data parent directory
+
+    // loop to search in parent 
+    uint32_t curr_dir_lba; 
+    uint32_t curr_offset; 
+    struct EXT2DirectoryEntry *dir_entry;
+
+    // check dir blocks 
+    /**
+     * Main loop
+     * Search for all directory entries yang match request.name 
+     *    Block structure:
+   [Entry 1: "."  ]  offset=0,  rec_len=12
+   [Entry 2: ".." ]  offset=12, rec_len=12
+   [Entry 3: "test"] offset=24, rec_len=16
+   [Entry 4: empty]  offset=40, rec_len=472 (rest of block)
+     */
+    for (uint32_t i = 0; i < EXT2_NDIR_BLOCKS; i++){
+        curr_dir_lba = parent_node->i_block[i]; 
+        if (curr_dir_lba == 0) continue; //skip thru unallocated blocks 
+
+        read_blocks(dir_data_block_buf.buf, curr_dir_lba, 1);
+
+        curr_offset = 0; 
+
+        while (curr_offset <  BLOCK_SIZE){
+            dir_entry = get_directory_entry(dir_data_block_buf.buf, curr_offset);
+            // baca dir entry 
+            if (dir_entry->inode == 0 && dir_entry->rec_len == 0) break; 
+            if (dir_entry->rec_len == 0) break; 
+
+            if (dir_entry->inode != 0){
+                // valid entry 
+                // get name, inode, set entry found 
+                /*
+                    - Check if it's valid (inode != 0)
+                    - Get the name using `get_entry_name()`
+                    - Compare name length and content
+                - If match found: save inode number and exit
+                */
+                char *name = get_entry_name(dir_entry);
+                if (dir_entry->name_len == request.name_len && memcmp(name, request.name, request.name_len) == 0){
+                    target_file_inode_num = dir_entry->inode;
+                    entry_found = true;
+                    goto search_file_in_parent_done; // end all loops 
+                }
+
+            }
+            curr_offset += dir_entry->rec_len;
+
+        }
+    }
+
+        // NEXT, if not found on direct, check on single indirect; 
+        // this shit is basically the same as the other read functions oh my god bruh 
+        // AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        /**
+         * explanation
+         * File not found di direct, check single indirect
+         * for each i_block, exists pointer to a block
+         * for each pointer, read the data block and search 
+         */
+    if (!entry_found && parent_node->i_block[EXT2_IND_BLOCK] != 0){
+        uint32_t parent_sib_lba = parent_node->i_block[EXT2_IND_BLOCK];
+        uint32_t parent_sib_pointers[NUM_POINTERS_PER_BLOCK];
+        read_blocks(parent_sib_pointers, parent_sib_lba, 1);
+
+        for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK; i++){
+            // do the same thing aGAIN AHHHHHHH
+            curr_dir_lba = parent_sib_pointers[i];
+            if (curr_dir_lba == 0) continue; 
+
+            read_blocks(dir_data_block_buf.buf, curr_dir_lba, 1); 
+            curr_offset = 0; 
+
+            while (curr_offset < BLOCK_SIZE){
+                dir_entry = get_directory_entry(dir_data_block_buf.buf, curr_offset);
+                if (dir_entry->inode == 0 && dir_entry->rec_len == 0) break; 
+                if (dir_entry->rec_len == 0) break;
+
+                if (dir_entry->inode != 0){
+                    char *name = get_entry_name(dir_entry); 
+                    if (dir_entry->name_len == request.name_len && memcmp(name, request.name, request.name_len) == 0){
+                        // FILE FOUNDDDDDDDDDDDDDDD
+                        target_file_inode_num = dir_entry->inode;
+                        entry_found = true;
+                        goto search_file_in_parent_done;
+                    }
+                }
+                curr_offset += dir_entry->rec_len;
+            }
+        }
+    }
+
+    /**
+     * - `i_block[13]` → points to block of pointers → each points to block of pointers → each points to data
+     * i_block[13] → [Block 300] → [ptr0: 400] → [Block 400] → [ptr0: 500]
+                           [ptr1: 401]                   [ptr1: 501]
+                           ...                           ...
+                                                         ↓
+                                                    Data blocks 500, 501, etc.
+
+     */
+
+    // DIB DIB DIB DIB DIB DIB DIB DIB DIB 
+    if (!entry_found && parent_node->i_block[EXT2_DIND_BLOCK] != 0){
+        uint32_t parent_dib_lba = parent_node->i_block[EXT2_DIND_BLOCK];
+        uint32_t parent_dib_pointers[NUM_POINTERS_PER_BLOCK];
+        read_blocks(parent_dib_pointers, parent_dib_lba, 1);
+
+        for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK; i++){
+            uint32_t parent_sib_lba = parent_dib_pointers[i];
+            if (parent_sib_lba == 0) continue; 
+            uint32_t parent_sib_pointers[NUM_POINTERS_PER_BLOCK];
+            read_blocks(dir_data_block_buf.buf, curr_dir_lba, 1);
+            
+            
+            for (uint32_t j = 0; j < NUM_POINTERS_PER_BLOCK; j++){
+                curr_dir_lba = parent_sib_pointers[j];
+                if (curr_dir_lba == 0) continue; 
+
+                read_blocks(dir_data_block_buf.buf, curr_dir_lba, 1);
+                curr_offset = 0;
+                while (curr_offset < BLOCK_SIZE){
+                    dir_entry = get_directory_entry(dir_data_block_buf.buf, curr_offset);
+                    if (dir_entry->inode == 0 && dir_entry->rec_len == 0) break; 
+                    if (dir_entry->rec_len == 0) break;
+
+                    if (dir_entry->inode != 0){
+                        char *name = get_entry_name(dir_entry); 
+                        if (dir_entry->name_len == request.name_len && memcmp(name, request.name, request.name_len) == 0){
+                            // FILE FOUNDDDDDDDDDDDDDDD
+                            target_file_inode_num = dir_entry->inode;
+                            entry_found = true;
+                            goto search_file_in_parent_done;
+                        }
+                    }
+                    curr_offset += dir_entry->rec_len;
+                }
+
+            }
+            if (entry_found) goto search_in_parent_done;
+        }
+    }
+
+    search_in_parent_done: 
+    // file not found, most of the hassle in here are just error handling. 
+    if (!entry_found) return 2; 
+
+    // Baca Konten File dari Inode Target 
+    uint32_t target_bgd = inode_to_bgd(target_file_inode_num); 
+    uint32_t target_local = inode_to_local(target_file_inode_num);
+    uint32_t target_inode_table_lba = blockGroupDescriptorTable.table[target_bgd].bg_inode_table; 
+
+    struct EXT2InodeTable target_inode_table; 
+    read_blocks(&target_inode_table, target_inode_table_lba, INODES_TABLE_BLOCK_COUNT);
+
+    struct EXT2Inode *target_node = &target_inode_table.table[target_local];
+
+    if(target_node->i_mode & EXT2_S_IFDIR) return 1; // not file 
+    if (request.buffer_size < target_node->i_size) return 2; //buffer not enough space 
+
+    uint32_t file_size = target_node->i_size; 
+
+    // file kosong 
+    if (file_size == 0){
+        if (request.buffer_size > 0){
+            memset(request.buf, 0, request.buffer_size); // might be a bug in the inode, hence kita masukin 0 di requestnya. 
+        }
+        return 0; 
+
+    }
+
+    // sudah saatnya kita ngeread isi file 
+    uint8_t *dest_buf_ptr = (uint8_t *)request.buf; 
+    uint32_t bytes_to_read = file_size; 
+    uint32_t bytes_copied = 0; // iterator 
+    struct BlockBuffer file_data_block_buf; 
+
+    // baca direct block dari target_node dulu 
+    for (uint32_t i = 0; i < EXT2_NDIR_BLOCKS; i++){
+        if (bytes_to_read == 0) break; 
+        uint32_t data_lba = target_node->i_block[i];
+        if (data_lba == 0) break; // prevents loop for unallocated blocks
+
+        uint32_t bytes_in_this_block = (bytes_to_read < BLOCK_SIZE) ?  bytes_to_read : BLOCK_SIZE;
+
+        read_blocks(file_data_block_buf.buf, data_lba, 1);
+        memcpy(dest_buf_ptr, file_data_block_buf.buf, bytes_in_this_block);
+
+        dest_buf_ptr += bytes_in_this_block;
+
+        bytes_copied += bytes_in_this_block; 
+
+        bytes_to_read -= bytes_in_this_block; 
+    }
+
+    // Start with SIB now 
+    if (bytes_to_read > 0 && target_node->i_block[12] != 0) {
+        uint32_t sib_lba = target_node->i_block[12];
+        uint32_t sib_pointers[NUM_POINTERS_PER_BLOCK];
+        read_blocks(sib_pointers, sib_lba, 1);
+
+        for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK; i++) {
+            if (bytes_to_read == 0) break;
+            uint32_t data_lba = sib_pointers[i];
+            if (data_lba == 0) break;
+
+            uint32_t bytes_this_block = (bytes_to_read < BLOCK_SIZE) ? bytes_to_read : BLOCK_SIZE;
+            read_blocks(file_data_block_buf.buf, data_lba, 1);
+            memcpy(dest_buf_ptr, file_data_block_buf.buf, bytes_this_block);
+
+            dest_buf_ptr += bytes_this_block;
+            bytes_copied += bytes_this_block;
+            bytes_to_read -= bytes_this_block;
+        }
+    }
+
+    // Baca DIB target_node
+    if (bytes_to_read > 0 && target_node->i_block[13] != 0) {
+        uint32_t dib_lba = target_node->i_block[13];
+        uint32_t dib_pointers[NUM_POINTERS_PER_BLOCK]; 
+        read_blocks(dib_pointers, dib_lba, 1);
+
+        // Iterasi DIB (pointers ke SIB)
+        for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK; i++) {
+            if (bytes_to_read == 0) break;
+            uint32_t sib_lba = dib_pointers[i];
+            if (sib_lba == 0) break;
+
+            uint32_t sib_pointers[NUM_POINTERS_PER_BLOCK];
+            read_blocks(sib_pointers, sib_lba, 1);
+
+            // Iterasi SIB (pointers ke data block)
+            for (uint32_t j = 0; j < NUM_POINTERS_PER_BLOCK; j++) {
+                if (bytes_to_read == 0) break;
+                uint32_t data_lba = sib_pointers[j];
+                if (data_lba == 0) break;
+
+                uint32_t bytes_this_block = (bytes_to_read < BLOCK_SIZE) ? bytes_to_read : BLOCK_SIZE;
+                read_blocks(file_data_block_buf.buf, data_lba, 1);
+                memcpy(dest_buf_ptr, file_data_block_buf.buf, bytes_this_block);
+
+                dest_buf_ptr += bytes_this_block;
+                bytes_copied += bytes_this_block;
+                bytes_to_read -= bytes_this_block;
+            }
+            if (bytes_to_read == 0) break;
+        }
+    }
+
+    if(request.buffer_size > bytes_copied){
+        memset((uint8_t*)request.buf + bytes_copied, 0, request.buffer_size - bytes_copied);
+    }
+
+    return 0;
+
+
+}

@@ -165,28 +165,26 @@ struct EXT2BlockGroupDescriptorTable
  * Inode stands for index node, it is a data structure in a Unix-style file system that describes a file-system object such as a file or a directory.
  */
 
-struct EXT2Inode
-{
-    uint16_t i_mode; // 16bit value indicating the file type and the access rights.
-    uint32_t i_size; // 32bit value indicating the size of the file in bytes.
-    uint32_t i_blocks; // 32bit value indicating the number of blocks used by the file.
-
-    /**
-     * 15 x 32bit block numbers pointing to the blocks containing the data for this inode
-     * 
-     * - The first 12 blocks are direct blocks
-     * - The 13th entry in this array is the block number of the first indirect block which is a block containing an array of block ID containing the data
-     * Therefore, the 13th block of the file will be the first block ID contained in the indirect block. With a 1KiB block size, blocks 13 to 268 of the file data are contained in this indirect block.
-     * - The 14th entry in this array is the block number of the first doubly-indirect block
-     * - The 15th entry in this array is the block number of the triply-indirect block
-     * 
-     * maybe this video will help
-     * - https://www.youtube.com/watch?v=tMVj22EWg6A
-     *  
-     */
-    uint32_t i_block[15];
-
-}__attribute__((packed));
+struct EXT2Inode {
+    uint16_t i_mode;        // 0x00
+    uint16_t i_uid;         // 0x02  
+    uint32_t i_size;        // 0x04
+    uint32_t i_atime;       // 0x08
+    uint32_t i_ctime;       // 0x0C
+    uint32_t i_mtime;       // 0x10
+    uint32_t i_dtime;       // 0x14
+    uint16_t i_gid;         // 0x18
+    uint16_t i_links_count; // 0x1A
+    uint32_t i_blocks;      // 0x1C 
+    uint32_t i_flags;       // 0x20
+    uint32_t i_osd1;        // 0x24
+    uint32_t i_block[15];   // 0x28 
+    uint32_t i_generation;  // 0x28
+    uint32_t i_file_acl;    // 0x28 
+    uint32_t i_dir_acl;     // 0x28 
+    uint32_t i_faddr;       // 0x28 
+    uint32_t i_osd2[3];     // 0x28 
+} __attribute__((packed));
 
 struct EXT2InodeTable
 {
@@ -386,6 +384,22 @@ void deallocate_blocks(void *loc, uint32_t blocks);
 uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuffer *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded);
 
 /**
+ * @brief allocate a free data block from the disk in the corresponding block group
+ * 
+ * This function scans the block bitmap in the given block group descriptor (BGD)
+ * to find the first available (free) data block. When found, it marks the bit as used,
+ * updates both the superblock and BGD metadata (free block count), and returns the 
+ * absolute block number that can be used for writing file or directory data.
+ * 
+ * If no block is available in the current BGD, the function should continue searching
+ * in the next available BGD.
+ * 
+ * @param bgd_index index of the block group descriptor to allocate from
+ * @return uint32_t the allocated block number, or 0 if allocation failed
+ */
+uint32_t allocate_block(uint32_t bgd_index);
+
+/**
  * @brief allocate and write file blocks into inode (direct, single, double, triple)
  * 
  * This is the main entry point for file data allocation in the EXT2 filesystem.
@@ -410,21 +424,7 @@ uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuff
  */
 void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_bgd);
 
-/**
- * @brief allocate a free data block from the disk in the corresponding block group
- * 
- * This function scans the block bitmap in the given block group descriptor (BGD)
- * to find the first available (free) data block. When found, it marks the bit as used,
- * updates both the superblock and BGD metadata (free block count), and returns the 
- * absolute block number that can be used for writing file or directory data.
- * 
- * If no block is available in the current BGD, the function should continue searching
- * in the next available BGD.
- * 
- * @param bgd_index index of the block group descriptor to allocate from
- * @return uint32_t the allocated block number, or 0 if allocation failed
- */
-uint32_t allocate_free_block(uint32_t bgd_index);
+
 
 /**
  * @brief Recursively allocate indirect blocks (single, double, triple)
@@ -476,7 +476,7 @@ bool if_dir_exist(uint32_t inode);
  */
 
  
-static bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
+bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
 
 
 #endif
