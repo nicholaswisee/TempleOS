@@ -20,14 +20,18 @@ DISK_NAME = storage
 disk: 
 	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
 
-run: all disk
+run: all
+	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
+		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M; \
+	fi
 	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
 all: build
 build: iso
 clean:
 	rm -rf *.o *.iso $(OUTPUT_FOLDER)/kernel
-
+test: all
+	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
 # Use this to compile multiple C files
 # CFILES := $(wildcard $(SOURCE_FOLDER)/**/*.c $(SOURCE_FOLDER)/*.c)
