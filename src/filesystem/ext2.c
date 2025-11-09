@@ -844,6 +844,55 @@ int8_t read(struct EXT2DriverRequest request){
 
 }
 
+uint32_t allocate_block(uint32_t bgd_index) {
+	if (bgd_index >= GROUPS_COUNT) {
+		return 0; // Invalid block group index
+	}
+
+	uint8_t bitmap[BLOCK_SIZE];
+	struct EXT2BlockGroupDescriptor *bgd = &blockGroupDescriptorTable.table[bgd_index];
+
+	read_blocks(bitmap, bgd->bg_block_bitmap, 1);
+
+	uint32_t blocks_per_group = superblock.s_blocks_per_group;
+    uint32_t start_block = bgd_index * blocks_per_group;
+
+	    for (uint32_t i = 0; i < blocks_per_group; i++) {
+        uint32_t byte_index = i / 8;
+        uint8_t bit_mask = 1 << (i % 8);
+
+        // kalau bit belum di-set, berarti block masih kosong
+        if (!(bitmap[byte_index] & bit_mask)) {
+            // tandai block ini sebagai terpakai
+            bitmap[byte_index] |= bit_mask;
+
+            // tulis ulang bitmap ke disk
+            write_blocks(bitmap, bgd->bg_block_bitmap, 1);
+
+            // update metadata superblock & BGD
+            if (bgd->bg_free_blocks_count > 0) bgd->bg_free_blocks_count--;
+            if (superblock.s_free_blocks_count > 0) superblock.s_free_blocks_count--;
+
+            // simpan perubahan metadata ke disk
+            write_blocks(&superblock, 1, 1);   // superblock di block 1
+            write_blocks(&blockGroupDescriptorTable, 2, 1);  // bgdt di block 2
+
+            // hitung absolute block number
+            uint32_t absolute_block = start_block + i;
+
+            return absolute_block;
+        }
+    }
+
+    // kalau group ini penuh, cari di group berikutnya
+    if (bgd_index + 1 < GROUPS_COUNT) {
+        return allocate_block(bgd_index + 1);
+    }
+
+    // semua group penuh
+    return 0;
+}
+
 int8_t write(struct EXT2DriverRequest *request){
 	// 1. Validasi request dasar
 	if (!request || !request->name || request->name_len == 0) {
@@ -870,11 +919,23 @@ int8_t write(struct EXT2DriverRequest *request){
 	
 	if (!if_dir_exist(request->parent_inode)) return 2;
 
+	// Tentukan block group asal berdasarkan parent_inode
+	uint32_t bgd_index = inode_to_bgd(request->parent_inode);
+	
 	// 3. Mengecek apakah entry dengan nama sama sudah ada atau belum
-    bool is_valid_file = true;
-	uint32_t inode_req = find_entry_inode(request, &is_valid_file);
-	if (inode_req != 0) return 1;
-
+    uint8_t parent_dir_block[BLOCK_SIZE];
+    read_blocks(parent_dir_block, parent_inode_data.i_block[0], 1);
+    uint32_t offset = 0;
+    while (offset < BLOCK_SIZE) {
+        struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)(parent_dir_block + offset);
+        if (entry->inode != 0) {
+            if (entry->name_len == request->name_len &&
+                memcmp((uint8_t *)entry + sizeof(struct EXT2DirectoryEntry), request->name, request->name_len) == 0) {
+                return 1;
+            }
+        }
+        offset += entry->rec_len;
+    }
 
 	// 4. Alokasi inode baru
     uint32_t new_inode_num = allocate_node();
@@ -899,7 +960,7 @@ int8_t write(struct EXT2DriverRequest *request){
 		// Direct Blocks
 		uint32_t n_direct = (num_blocks > 12) ? 12 : num_blocks;
         for (uint32_t i = 0; i < n_direct; i++) {
-            uint32_t blk = allocate_block();
+            uint32_t blk = allocate_block(bgd_index);
             if (blk == 0) return -1;
             new_inode.i_block[i] = blk;
             uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
@@ -909,7 +970,115 @@ int8_t write(struct EXT2DriverRequest *request){
             written_blocks++;
         }
 
-	}
+        // --- Single Indirect Block (indeks 12) ---
+        if (num_blocks > 12) {
+            uint32_t single_needed = (num_blocks - 12 > NUM_POINTERS_PER_BLOCK) ? NUM_POINTERS_PER_BLOCK : (num_blocks - 12);
+            uint32_t single_indirect = allocate_block(bgd_index);
+            if (single_indirect == 0) return -1;
+            new_inode.i_block[12] = single_indirect;
+            uint32_t pointers[NUM_POINTERS_PER_BLOCK] = {0};
+            for (uint32_t i = 0; i < single_needed; i++) {
+                uint32_t blk = allocate_block(bgd_index);
+                if (blk == 0) return -1;
+                pointers[i] = blk;
+                uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+                write_blocks(buf_ptr, blk, 1);
+                buf_ptr += to_write;
+                remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;
+                written_blocks++;
+            }
+            write_pointer_block(single_indirect, pointers);
+        }
+
+        // --- Double Indirect Block (indeks 13) ---
+        if (num_blocks > (12 + NUM_POINTERS_PER_BLOCK)) {
+            uint32_t blocks_left = num_blocks - (12 + NUM_POINTERS_PER_BLOCK);
+            uint32_t doubly_indirect = allocate_block(bgd_index);
+            if (doubly_indirect == 0) return -1;
+            new_inode.i_block[13] = doubly_indirect;
+            uint32_t pointerBlock[NUM_POINTERS_PER_BLOCK] = {0};
+            for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK && blocks_left > 0; i++) {
+                uint32_t indirectBlock = allocate_block(bgd_index);
+                if (indirectBlock == 0) return -1;
+                pointerBlock[i] = indirectBlock;
+                uint32_t indirectPointers[NUM_POINTERS_PER_BLOCK] = {0};
+                for (uint32_t j = 0; j < NUM_POINTERS_PER_BLOCK && blocks_left > 0; j++) {
+                    uint32_t dataBlock = allocate_block(bgd_index);
+                    if (dataBlock == 0) return -1;
+                    indirectPointers[j] = dataBlock;
+                    uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+                    write_blocks(buf_ptr, dataBlock, 1);
+                    buf_ptr += to_write;
+                    remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;
+                    blocks_left--;
+                    written_blocks++;
+                }
+                write_pointer_block(indirectBlock, indirectPointers);
+            }
+            write_pointer_block(doubly_indirect, pointerBlock);
+        }
+
+        // --- Triply Indirect Block (indeks 14) ---
+        if (num_blocks > (12 + NUM_POINTERS_PER_BLOCK + NUM_POINTERS_PER_BLOCK * NUM_POINTERS_PER_BLOCK)) {
+            uint32_t blocks_left = num_blocks - (12 + NUM_POINTERS_PER_BLOCK + NUM_POINTERS_PER_BLOCK * NUM_POINTERS_PER_BLOCK);
+            uint32_t triply_indirect = allocate_block(bgd_index);
+            if (triply_indirect == 0) return -1;
+            new_inode.i_block[14] = triply_indirect;
+            uint32_t pointers_level1[NUM_POINTERS_PER_BLOCK] = {0};
+            for (uint32_t i = 0; i < NUM_POINTERS_PER_BLOCK && blocks_left > 0; i++) {
+                uint32_t doubly_ind = allocate_block(bgd_index);
+                if (doubly_ind == 0) return -1;
+                pointers_level1[i] = doubly_ind;
+                uint32_t pointers_level2[NUM_POINTERS_PER_BLOCK] = {0};
+                for (uint32_t j = 0; j < NUM_POINTERS_PER_BLOCK && blocks_left > 0; j++) {
+                    uint32_t single_ind = allocate_block(bgd_index);
+                    if (single_ind == 0) return -1;
+                    pointers_level2[j] = single_ind;
+                    uint32_t pointers_level3[NUM_POINTERS_PER_BLOCK] = {0};
+                    for (uint32_t k = 0; k < NUM_POINTERS_PER_BLOCK && blocks_left > 0; k++) {
+                        uint32_t dataBlock = allocate_block(bgd_index);
+                        if (dataBlock == 0) return -1;
+                        pointers_level3[k] = dataBlock;
+                        uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+                        write_blocks(buf_ptr, dataBlock, 1);
+                        buf_ptr += to_write;
+                        remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;
+                        blocks_left--;
+                        written_blocks++;
+                    }
+                    write_pointer_block(single_ind, pointers_level3);
+                }
+                write_pointer_block(doubly_ind, pointers_level2);
+            }
+            write_pointer_block(triply_indirect, pointers_level1);
+        }
+    } else {
+        new_inode.i_mode = EXT2_S_IFDIR;
+        new_inode.i_size = BLOCK_SIZE;
+        new_inode.i_blocks = 1;
+
+        uint32_t block_alloc = allocate_block(bgd_index);
+        if (block_alloc == 0) return -1;
+        new_inode.i_block[0] = block_alloc;
+
+        uint8_t dir_block[BLOCK_SIZE] = {0};
+        uint32_t off = 0;
+        struct EXT2DirectoryEntry *dot = (struct EXT2DirectoryEntry *)(dir_block + off);
+        dot->inode = new_inode_num;
+        dot->rec_len = 12;
+        dot->name_len = 1;
+        dot->file_type = EXT2_FT_DIR;
+        memcpy((uint8_t *)dot + sizeof(struct EXT2DirectoryEntry), ".", 1);
+        off += dot->rec_len;
+
+        struct EXT2DirectoryEntry *dotdot = (struct EXT2DirectoryEntry *)(dir_block + off);
+        dotdot->inode = request->parent_inode;
+        dotdot->rec_len = BLOCK_SIZE - off;
+        dotdot->name_len = 2;
+        dotdot->file_type = EXT2_FT_DIR;
+        memcpy((uint8_t *)dotdot + sizeof(struct EXT2DirectoryEntry), "..", 2);
+        write_blocks(dir_block, new_inode.i_block[0], 1);
+    }
 
 
 	return 0;
