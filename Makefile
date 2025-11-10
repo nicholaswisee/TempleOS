@@ -30,6 +30,8 @@ all: build
 build: iso
 clean:
 	rm -rf *.o *.iso $(OUTPUT_FOLDER)/kernel
+# 	removes storage.bin
+	rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 test: all
 	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 

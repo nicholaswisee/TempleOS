@@ -333,6 +333,16 @@ int8_t read_directory(struct EXT2DriverRequest *prequest);
  */
 int8_t read(struct EXT2DriverRequest request);
 
+
+void write_inode(uint32_t inode_num, struct EXT2Inode *inode);
+
+// Helper function to read inode from disk
+void read_inode(uint32_t inode_num, struct EXT2Inode *inode);
+
+// Helper to write pointer block
+void write_pointer_block(uint32_t block_num, uint32_t *pointers);
+
+
 /**
  * @brief EXT2 write, write a file or a folder to file system
  *
@@ -397,7 +407,7 @@ uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuff
  * @param bgd_index index of the block group descriptor to allocate from
  * @return uint32_t the allocated block number, or 0 if allocation failed
  */
-uint32_t allocate_block(uint32_t bgd_index);
+uint32_t allocate_block();
 
 /**
  * @brief allocate and write file blocks into inode (direct, single, double, triple)
@@ -475,8 +485,24 @@ bool if_dir_exist(uint32_t inode);
  * @attention will return false if inode is a directory
  */
 
- 
-bool copy_block_data(const uint8_t* source_block_buffer, uint32_t *bytes_copied_so_far, uint32_t total_bytes_to_read, void* request_buf);
+
+void write_pointer_block(uint32_t block_num, uint32_t *pointers);
+
+uint8_t delete_dir_entry(uint32_t parent_inode_num, uint32_t entry_inode_to_delete);
+
+void sync_superblock_bgdt(void);
+
+uint8_t search_and_mark_entry_deleted_in_block(
+    struct BlockBuffer *data_block_buffer,
+    uint32_t entry_inode_to_delete,
+    uint32_t block_num_on_disk
+);
+
+void mark_block_free(struct BlockBuffer *bitmap, uint32_t local_block);
+
+void mark_inode_free(struct BlockBuffer *bitmap, uint32_t local_inode);
+
+
 
 
 #endif

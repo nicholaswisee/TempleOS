@@ -56,3 +56,24 @@ void framebuffer_clear(void) {
         framebuffer[i] = empty;
     }
 }
+
+void framebuffer_print(uint8_t row, uint8_t col, const char *str, uint8_t fg, uint8_t bg) {
+    if (str == NULL)
+        return;
+
+    uint8_t c = col;
+    while (*str != '\0') {
+        if (*str == '\n') {
+            row++;
+            c = col;
+        } else {
+            framebuffer_write(row, c, *str, fg, bg);
+            c++;
+            if (c >= 80) {  // wrap line if needed
+                c = 0;
+                row++;
+            }
+        }
+        str++;
+    }
+}
