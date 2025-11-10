@@ -1506,3 +1506,90 @@ int8_t write(struct EXT2DriverRequest *request) {
     
     return 0; // Success
 }
+
+void deallocate_block(uint32_t *locations, uint32_t blocks, uint32_t *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded){
+    struct EXT2BlockGroupDescriptor bgd;
+    struct BlockBuffer local_bitmap; 
+
+    for (uint32_t i = 0; i < blocks; i++) {
+        if (locations[i] == 0) continue;
+        uint32_t block_num = locations[i];
+
+        if (depth > 0) {
+            // recursively free the lower-level blocks
+            read_blocks(local_bitmap.buf, block_num, 1);
+            deallocate_block((uint32_t*)local_bitmap.buf,
+                             NUM_POINTERS_PER_BLOCK, NULL, depth - 1, NULL, false);
+        }
+
+        // Free this block itself
+        uint32_t group = (block_num - 1) / BLOCKS_PER_GROUP;
+        read_blocks(&bgd, 2 + group, 1);
+        read_blocks(local_bitmap.buf, bgd.bg_block_bitmap, 1);
+
+        uint32_t local_index = (block_num - 1) % BLOCKS_PER_GROUP;
+        local_bitmap.buf[local_index / 8] &= ~(1 << (local_index % 8));
+
+        write_blocks(local_bitmap.buf, bgd.bg_block_bitmap, 1);
+        bgd.bg_free_blocks_count++;
+        write_blocks(&bgd, 2 + group, 1);
+
+        superblock.s_free_blocks_count++;
+    }
+
+    write_blocks(&superblock, 1, 1);
+    return 0;
+}
+
+void deallocate_blocks(void *loc, uint32_t blocks){
+    uint32_t *locations = (uint32_t *)loc;
+
+    for (uint32_t i = 0; i < blocks; i++){
+        if (locations[i] != 0){
+            deallocate_block(&locations[i], 1, NULL, 0, NULL, false);
+        }
+    }
+}
+
+void deallocate_node(uint32_t inode_idx) {
+    struct EXT2Inode inode;
+    read_inode(inode_idx, &inode);
+
+    struct BlockBuffer bitmap;
+    uint32_t last_bgd = 0;
+    bool bgd_loaded = false;
+
+    // --- 1. Deallocate all data blocks (direct and indirect)
+    for (int i = 0; i < 15; i++) {
+        if (inode.i_block[i] == 0) continue;
+
+        uint32_t depth = 0;
+        if (i >= 12) depth = i - 11;  // 12→1, 13→2, 14→3
+
+        deallocate_block(&inode.i_block[i], 1, &bitmap, depth, &last_bgd, bgd_loaded);
+    }
+
+    // --- 2. Clear inode metadata
+    memset(&inode.i_block, 0, sizeof(inode.i_block));
+    inode.i_size = 0;
+    inode.i_links_count = 0;
+    inode.i_dtime = get_current_time(); // optional
+    write_inode(inode_idx, &inode);
+
+    // --- 3. Mark inode as free in the inode bitmap
+    uint32_t group = (inode_idx - 1) / INODES_PER_GROUP;
+    uint32_t local_idx = (inode_idx - 1) % INODES_PER_GROUP;
+
+    struct BlockBuffer inode_bitmap;
+    read_blocks(inode_bitmap.buf, blockGroupDescriptorTable.table[group].bg_inode_bitmap, 1);
+
+    uint8_t *bitmap_bytes = inode_bitmap.buf;
+    bitmap_bytes[local_idx / 8] &= ~(1 << (local_idx % 8)); // Clear bit (mark free)
+
+    write_blocks(inode_bitmap.buf, blockGroupDescriptorTable.table[group].bg_inode_bitmap, 1);
+
+    // --- 4. Update block group descriptor free inode count
+    blockGroupDescriptorTable.table[group].bg_free_inodes_count++;
+    write_block_group_descriptor(group, &blockGroupDescriptorTable.table[group]);
+}
+

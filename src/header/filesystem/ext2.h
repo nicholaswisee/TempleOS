@@ -488,20 +488,6 @@ bool if_dir_exist(uint32_t inode);
 
 void write_pointer_block(uint32_t block_num, uint32_t *pointers);
 
-uint8_t delete_dir_entry(uint32_t parent_inode_num, uint32_t entry_inode_to_delete);
-
-void sync_superblock_bgdt(void);
-
-uint8_t search_and_mark_entry_deleted_in_block(
-    struct BlockBuffer *data_block_buffer,
-    uint32_t entry_inode_to_delete,
-    uint32_t block_num_on_disk
-);
-
-void mark_block_free(struct BlockBuffer *bitmap, uint32_t local_block);
-
-void mark_inode_free(struct BlockBuffer *bitmap, uint32_t local_inode);
-
 
 
 
