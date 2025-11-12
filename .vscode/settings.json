@@ -17,6 +17,7 @@
     "ext2.h": "c",
     "keyboard.h": "c",
     "string.h": "c",
-    "kernel-entrypoint.h": "c"
+    "kernel-entrypoint.h": "c",
+    "stdint.h": "c"
   }
 }
