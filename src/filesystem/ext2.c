@@ -1507,9 +1507,13 @@ int8_t write(struct EXT2DriverRequest *request) {
     return 0; // Success
 }
 
-void deallocate_block(uint32_t *locations, uint32_t blocks, uint32_t *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded){
-    struct EXT2BlockGroupDescriptor bgd;
+uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuffer *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded){
+    (void)bitmap;      // Unused parameter - kept for API compatibility
+    (void)last_bgd;    // Unused parameter - kept for API compatibility
+    (void)bgd_loaded;  // Unused parameter - kept for API compatibility
+    
     struct BlockBuffer local_bitmap; 
+    struct BlockBuffer temp_buf;
 
     for (uint32_t i = 0; i < blocks; i++) {
         if (locations[i] == 0) continue;
@@ -1523,21 +1527,36 @@ void deallocate_block(uint32_t *locations, uint32_t blocks, uint32_t *bitmap, ui
         }
 
         // Free this block itself
-        uint32_t group = (block_num - 1) / BLOCKS_PER_GROUP;
-        read_blocks(&bgd, 2 + group, 1);
-        read_blocks(local_bitmap.buf, bgd.bg_block_bitmap, 1);
+        uint32_t group = block_num / BLOCKS_PER_GROUP;
+        
+        // Read the block bitmap for this group
+        read_blocks(local_bitmap.buf, blockGroupDescriptorTable.table[group].bg_block_bitmap, 1);
 
-        uint32_t local_index = (block_num - 1) % BLOCKS_PER_GROUP;
+        // Calculate local index within the group
+        uint32_t local_index = block_num % BLOCKS_PER_GROUP;
+        
+        // Clear the bit (mark as free)
         local_bitmap.buf[local_index / 8] &= ~(1 << (local_index % 8));
 
-        write_blocks(local_bitmap.buf, bgd.bg_block_bitmap, 1);
-        bgd.bg_free_blocks_count++;
-        write_blocks(&bgd, 2 + group, 1);
-
+        // Write updated bitmap back to disk
+        write_blocks(local_bitmap.buf, blockGroupDescriptorTable.table[group].bg_block_bitmap, 1);
+        
+        // Update BGD metadata
+        blockGroupDescriptorTable.table[group].bg_free_blocks_count++;
+        
+        // Update superblock free block count
         superblock.s_free_blocks_count++;
     }
 
-    write_blocks(&superblock, 1, 1);
+    // Write updated metadata to disk
+    memset(temp_buf.buf, 0, BLOCK_SIZE);
+    memcpy(temp_buf.buf, &superblock, sizeof(superblock));
+    write_blocks(temp_buf.buf, 1, 1);
+    
+    memset(temp_buf.buf, 0, BLOCK_SIZE);
+    memcpy(temp_buf.buf, &blockGroupDescriptorTable, sizeof(blockGroupDescriptorTable));
+    write_blocks(temp_buf.buf, 2, 1);
+    
     return 0;
 }
 
@@ -1566,14 +1585,13 @@ void deallocate_node(uint32_t inode_idx) {
         uint32_t depth = 0;
         if (i >= 12) depth = i - 11;  // 12→1, 13→2, 14→3
 
-        deallocate_block(&inode.i_block[i], 1, &bitmap, depth, &last_bgd, bgd_loaded);
+        // Use local variable to avoid taking address of packed struct member
+        uint32_t block_num = inode.i_block[i];
+        deallocate_block(&block_num, 1, &bitmap, depth, &last_bgd, bgd_loaded);
     }
 
     // --- 2. Clear inode metadata
-    memset(&inode.i_block, 0, sizeof(inode.i_block));
-    inode.i_size = 0;
-    inode.i_links_count = 0;
-    inode.i_dtime = get_current_time(); // optional
+    memset(&inode, 0, sizeof(inode));
     write_inode(inode_idx, &inode);
 
     // --- 3. Mark inode as free in the inode bitmap
@@ -1588,8 +1606,150 @@ void deallocate_node(uint32_t inode_idx) {
 
     write_blocks(inode_bitmap.buf, blockGroupDescriptorTable.table[group].bg_inode_bitmap, 1);
 
-    // --- 4. Update block group descriptor free inode count
+    // --- 4. Update block group descriptor and superblock free inode counts
     blockGroupDescriptorTable.table[group].bg_free_inodes_count++;
-    write_block_group_descriptor(group, &blockGroupDescriptorTable.table[group]);
+    superblock.s_free_inodes_count++;
+    
+    // Write updated metadata back to disk
+    struct BlockBuffer temp_buf;
+    memset(temp_buf.buf, 0, BLOCK_SIZE);
+    memcpy(temp_buf.buf, &superblock, sizeof(superblock));
+    write_blocks(temp_buf.buf, 1, 1);
+    
+    memset(temp_buf.buf, 0, BLOCK_SIZE);
+    memcpy(temp_buf.buf, &blockGroupDescriptorTable, sizeof(blockGroupDescriptorTable));
+    write_blocks(temp_buf.buf, 2, 1);
+}
+
+bool is_directory_empty(uint32_t inode_num) {
+    struct EXT2Inode dir_inode;
+    read_inode(inode_num, &dir_inode);
+    
+    if (!(dir_inode.i_mode & EXT2_S_IFDIR)) {
+        return false; // Not a directory
+    }
+    
+    // Read directory data block
+    uint8_t block[BLOCK_SIZE];
+    if (dir_inode.i_block[0] == 0) {
+        return true; // No data block means empty
+    }
+    
+    read_blocks(block, dir_inode.i_block[0], 1);
+    
+    uint32_t offset = 0;
+    int entry_count = 0;
+    
+    while (offset < BLOCK_SIZE) {
+        struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)(block + offset);
+		
+		if (entry->inode != 0) {
+			entry_count++;
+
+			// Ignore "." and ".."
+			char entry_name[EXT2_NAME_LEN + 1];
+			memcpy(entry_name, (uint8_t *)entry + sizeof(struct EXT2DirectoryEntry), entry->name_len);
+			entry_name[entry->name_len] = '\0';
+
+			if (strcmp(entry_name, ".") != 0 && strcmp(entry_name, "..") != 0) {
+				return false; // Found an entry other than . or ..
+			}
+		}
+        
+		if (entry->rec_len == 0) break; // Prevent infinite loop on corrupted entries
+		offset += entry->rec_len;
+
+    }
+    
+    return entry_count <= 2; // Only "." and ".." present
+}
+
+int8_t delete(struct EXT2DriverRequest request) {
+    // 1. Validate parent inode (must be directory)
+    struct EXT2Inode parent_inode;
+    read_inode(request.parent_inode, &parent_inode);
+    
+    if (!(parent_inode.i_mode & EXT2_S_IFDIR)) {
+        return -1; // Parent is not a directory
+    }
+    
+    // 2. Find the file/directory to delete in parent
+    uint8_t parent_block[BLOCK_SIZE];
+    read_blocks(parent_block, parent_inode.i_block[0], 1);
+    
+    uint32_t current_offset = 0;
+    uint32_t prev_offset = 0;
+    struct EXT2DirectoryEntry *current_entry = NULL;
+    struct EXT2DirectoryEntry *prev_entry = NULL;
+    bool found = false;
+    
+    while (current_offset < BLOCK_SIZE) {
+        current_entry = (struct EXT2DirectoryEntry *)(parent_block + current_offset);
+        
+        if (current_entry->rec_len == 0) break;
+        
+        // Skip empty entries
+        if (current_entry->inode == 0) {
+            prev_offset = current_offset;
+            current_offset += current_entry->rec_len;
+            prev_entry = current_entry;
+            continue;
+        }
+        
+        // Compare names
+        if (current_entry->name_len == request.name_len) {
+            char *entry_name = get_entry_name(current_entry);
+            
+            if (memcmp(entry_name, request.name, request.name_len) == 0) {
+                found = true;
+                break;
+            }
+        }
+        
+        prev_offset = current_offset;
+        current_offset += current_entry->rec_len;
+        prev_entry = current_entry;
+    }
+    
+    if (!found) {
+        return 1; // Entry not found
+    }
+    
+    // 3. Read inode of file/directory to delete
+    uint32_t target_inode_num = current_entry->inode;
+    struct EXT2Inode target_inode;
+    read_inode(target_inode_num, &target_inode);
+    
+    // 4. If it's a directory, ensure it's empty
+    if (target_inode.i_mode & EXT2_S_IFDIR) {
+        if (!is_directory_empty(target_inode_num)) {
+            return 2; // Directory not empty
+        }
+        
+        // Update parent link count
+        parent_inode.i_links_count--;
+        write_inode(request.parent_inode, &parent_inode);
+        
+        // Update block group descriptor
+        uint32_t group = (target_inode_num - 1) / INODES_PER_GROUP;
+        blockGroupDescriptorTable.table[group].bg_used_dirs_count--;
+    }
+    
+    // 5. Deallocate the inode and all its blocks
+    deallocate_node(target_inode_num);
+    
+    // 6. Remove directory entry
+    if (prev_entry != NULL && prev_offset != current_offset) {
+        // Not the first entry - merge with previous entry
+        prev_entry->rec_len += current_entry->rec_len;
+    } else {
+        // First entry - just mark as deleted
+        current_entry->inode = 0;
+    }
+    
+    // 7. Write back modified directory block
+    write_blocks(parent_block, parent_inode.i_block[0], 1);
+    
+    return 0; // Success
 }
 

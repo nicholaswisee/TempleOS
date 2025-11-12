@@ -40,7 +40,7 @@
 #define EXT2_FT_REG_FILE 1 // Regular File
 #define EXT2_FT_DIR 2 // Directory
 #define EXT2_FT_NEXT 3 // Character Special File
-
+#define EXT2_NAME_LEN 255 // max length of file name in ext2
 
 #define EXT2_NDIR_BLOCKS 12
 #define EXT2_IND_BLOCK 12 
