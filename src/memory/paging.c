@@ -10,14 +10,12 @@ __attribute__((aligned(0x1000))) struct PageDirectory _paging_kernel_page_direct
             .flag.write_bit         = 1,
             .flag.use_pagesize_4_mb = 1,
             .lower_address          = 0,
-            .higher_address         = 0,
         },
         [0x300] = {
             .flag.present_bit       = 1,
             .flag.write_bit         = 1,
             .flag.use_pagesize_4_mb = 1,
             .lower_address          = 0,
-            .higher_address         = 0,
         },
     }
 };
@@ -27,8 +25,7 @@ static struct PageManagerState page_manager_state = {
         [0]                            = true,
         [1 ... PAGE_FRAME_MAX_COUNT-1] = false
     },
-    .free_page_frame_count = PAGE_FRAME_MAX_COUNT > 0
-                           ? (PAGE_FRAME_MAX_COUNT - 1) : 0,
+    .free_page_frame_count = PAGE_FRAME_MAX_COUNT - 1,
 };
 
 /* Internal helpers */
