@@ -484,6 +484,7 @@ bool if_dir_exist(uint32_t inode);
  * @param inode inode to be checked
  * @attention will return false if inode is a directory
  */
+bool if_file_exist(uint32_t inode);
 
 
 void write_pointer_block(uint32_t block_num, uint32_t *pointers);
