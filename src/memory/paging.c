@@ -6,16 +6,32 @@
 __attribute__((aligned(0x1000))) struct PageDirectory _paging_kernel_page_directory = {
     .table = {
         [0] = {
-            .flag.present_bit       = 1,
-            .flag.write_bit         = 1,
-            .flag.use_pagesize_4_mb = 1,
-            .lower_address          = 0,
+            .flag = {
+                .present_bit       = 1,
+                .write_bit         = 1,
+                .use_pagesize_4_mb = 1,
+                .user_bit          = 0,
+                .write_through_bit = 0,
+                .cache_disable_bit = 0,
+                .accessed_bit      = 0,
+                .dirty_bit         = 0,
+            },
+            .global_page       = 1,
+            .lower_address     = 0,
         },
         [0x300] = {
-            .flag.present_bit       = 1,
-            .flag.write_bit         = 1,
-            .flag.use_pagesize_4_mb = 1,
-            .lower_address          = 0,
+            .flag = {
+                .present_bit       = 1,
+                .write_bit         = 1,
+                .use_pagesize_4_mb = 1,
+                .user_bit          = 0,
+                .write_through_bit = 0,
+                .cache_disable_bit = 0,
+                .accessed_bit      = 0,
+                .dirty_bit         = 0,
+            },
+            .global_page       = 1,
+            .lower_address     = 0,
         },
     }
 };
@@ -205,16 +221,34 @@ struct PageDirectory* paging_create_new_page_directory(void){
         return NULL; 
     }
 
-    page_directory_list[i].table[0x300] = (struct PageDirectoryEntry) {
-            .flag.present_bit       = 1,
-            .flag.write_bit         = 1,
-            .flag.use_pagesize_4_mb = 1,
-            .lower_address          = 0,
-    };
+    for (int j = 0; j < PAGE_ENTRY_COUNT; j++){
+        page_directory_list[i].table[j] = (struct PageDirectoryEntry){0};
+    }
+
+    // page_directory_list[i].table[0x300] = (struct PageDirectoryEntry) {
+    //         .flag.present_bit       = 1,
+    //         .flag.write_bit         = 1,
+    //         .flag.use_pagesize_4_mb = 1,
+    //         .lower_address          = 0,
+    // };
+    
+
+
+
+    // page_directory_list[i].table[0] = _paging_kernel_page_directory.table[0];
 
     for (int j = 0x300; j < PAGE_ENTRY_COUNT; j++){
-                page_directory_list[i].table[j] = _paging_kernel_page_directory.table[j];
-            }
+            page_directory_list[i].table[j] = _paging_kernel_page_directory.table[j];
+    }
+
+    page_directory_list[i].table[0] = (struct PageDirectoryEntry) {
+        .flag = {
+            .present_bit = 1,
+            .write_bit = 1,
+            .use_pagesize_4_mb = 1,
+        },
+        .lower_address = 0,
+    };
 
     return &page_directory_list[i];
 }
@@ -223,7 +257,7 @@ bool paging_free_page_directory(struct PageDirectory* page_dir){
     int i; 
     for (i = 0; i < PAGING_DIRECTORY_TABLE_MAX_COUNT;i++){
         if (&page_directory_list[i] == page_dir){
-            for (int j = 0; j < 0x300;j++){
+            for (int j = 0; j < PAGE_ENTRY_COUNT;j++){
                 struct PageDirectoryEntry* entry = &page_directory_list[i].table[j];
                 if (entry->flag.present_bit){
                     paging_free_user_page_frame(&page_directory_list[i], (void*)(PAGE_FRAME_SIZE * j));
@@ -241,15 +275,28 @@ bool paging_free_page_directory(struct PageDirectory* page_dir){
 
 struct PageDirectory* paging_get_current_page_directory_addr(void) {
     uint32_t current_page_directory_phys_addr;
-    __asm__ volatile("mov %%cr3, %0" : "=r"(current_page_directory_phys_addr): /* <Empty> */);
+    __asm__ volatile("mov %%cr3, %0" : "=r"(current_page_directory_phys_addr) : : "memory");
+    
+    // Convert physical address back to virtual (add kernel offset)
     uint32_t virtual_addr_page_dir = current_page_directory_phys_addr + 0xC0000000;
+    
     return (struct PageDirectory*) virtual_addr_page_dir;
 }
 
 void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr) {
-    uint32_t physical_addr_page_dir = (uint32_t) page_dir_virtual_addr;
-    // Additional layer of check & mistake safety net
-    if ((uint32_t) page_dir_virtual_addr > 0xC0000000)
-        physical_addr_page_dir -= 0xC0000000;
-    __asm__  volatile("mov %0, %%cr3" : /* <Empty> */ : "r"(physical_addr_page_dir): "memory");
+    uint32_t virtual_addr = (uint32_t) page_dir_virtual_addr;
+    uint32_t physical_addr;
+    
+    // Convert virtual address to physical if in higher half
+    if (virtual_addr >= 0xC0000000) {
+        physical_addr = virtual_addr - 0xC0000000;
+    } else {
+        physical_addr = virtual_addr;
+    }
+    
+    // Ensure the address is 4KB aligned (required for CR3)
+    // physical_addr_page_dir &= 0xFFFFF000;
+    
+    // Load CR3 directly without intermediate register
+    __asm__  volatile("mov %0, %%cr3" : /* <Empty> */ : "r"(physical_addr): "memory");
 }
