@@ -14,7 +14,6 @@
 // Maximum usable page frame. Default count: 128 / 4 = 32 page frame
 #define PAGE_FRAME_MAX_COUNT ((SYSTEM_MEMORY_MB << 20) / PAGE_FRAME_SIZE)
 
-#define PAGING_DIRECTORY_TABLE_MAX_COUNT 32 
 // Operating system page directory, using page size PAGE_FRAME_SIZE (4 MiB)
 extern struct PageDirectory _paging_kernel_page_directory;
 
@@ -22,57 +21,44 @@ extern struct PageDirectory _paging_kernel_page_directory;
 
 
 /**
- * Page Directory Entry Flag (lowest 8 bits).
- * Bit layout follows Intel SDM Vol. 3A “PDE: 4MB page”.
+ * Page Directory Entry Flag, only first 8 bit
  * 
- * @param present_bit          Present bit (P), 1 if the entry maps a page
- * @param write_bit            Read/Write bit (RW), 1 to allow writes
- * @param user_bit             User/Supervisor bit (US), 1 to allow user-mode access
- * @param write_through_bit    Page Write-Through (PWT), 1 to enable write-through
- * @param cache_disable_bit    Page Cache-Disable (PCD), 1 to disable caching
- * @param accessed_bit         Accessed bit (A), set by CPU on access
- * @param dirty_bit            Dirty bit (D), valid for 4 MiB pages
- * @param use_pagesize_4_mb    Page Size (PS), 1 indicates a 4 MiB page
+ * @param present_bit       Indicate whether this entry is exist or not
+ * ...
  */
 struct PageDirectoryEntryFlag {
-    uint8_t present_bit        : 1; // P
-    uint8_t write_bit          : 1; // RW
-    uint8_t user_bit           : 1; // US
-    uint8_t write_through_bit  : 1; // PWT
-    uint8_t cache_disable_bit  : 1; // PCD
-    uint8_t accessed_bit       : 1; // A
-    uint8_t dirty_bit          : 1; // D
-    uint8_t use_pagesize_4_mb  : 1; // PS = 1 (4 MiB page)
+    uint8_t present_bit         : 1; // P
+    uint8_t write_bit           : 1; // R/W
+    uint8_t user_supervisor_bit : 1; // U/S
+    uint8_t write_through_bit   : 1; // PWT
+    uint8_t cache_disable_bit   : 1; // PCD
+    uint8_t accessed_bit        : 1; // A
+    uint8_t dirty_bit           : 1; // D (for 4MB PDE this field exists)
+    uint8_t use_pagesize_4_mb   : 1; // PS (should be 1 for 4 MB page)
 } __attribute__((packed));
-
 /**
- * Page Directory Entry for 4 MiB page size.
- * Layout matches Intel SDM Vol. 3A “PDE: 4MB page”.
+ * Page Directory Entry, for page size 4 MB.
+ * Check Intel Manual 3a - Ch 4 Paging - Figure 4-4 PDE: 4MB page
  *
- * Notes (kit compatibility):
- * - “Bits 39:32 of address” (higher_address) is 8 bits
- * - “Bits 31:22 of address” (lower_address) is 10 bits (4 MiB aligned base)
- * - In 32-bit non-PAE mode, higher_address must be 0
- *
- * @param flag                 8-bit flag field (see PageDirectoryEntryFlag)
- * @param global_page          Global bit (G), 1 to mark translation as global
- * @param available            Software-available bits (bits 9..11)
- * @param page_attribute_table Page Attribute Table (PAT) bit for 4 MiB pages
- * @param reserved_1           Reserved bits (bits 13..21), must be 0 in 32-bit non-PAE
- * @param lower_address        Bits 31..22 of the physical base (10 bits), 4 MiB aligned
- * @param higher_address       Bits 39..32 of the physical base (8 bits), 0 in non-PAE
+ * @param flag            Contain 8-bit page directory entry flag
+ * @param global_page     Is this page translation global & cannot be flushed?
+ * ...
+ * @param reserved_2      Reserved bit (1-bit)
+ * @param lower_address   10-bit page frame lower address, note directly correspond with 4 MiB memory (= 0x40 0000 = 1
+ * Note:
+ * - "Bits 39:32 of address" (higher_address) is 8-bit
+ * - "Bits 31:22 of address" is called lower_address in kit
  */
 struct PageDirectoryEntry {
-    struct PageDirectoryEntryFlag flag;  // bits 0..7
+    struct PageDirectoryEntryFlag flag;   // 8 bits
 
-    // use uint16_t to keep stable packing/ordering on 32-bit targets
-    uint16_t global_page         : 1;  // bit 8
-    uint16_t available           : 3;  // bits 9..11 (software use)
-    uint16_t page_attribute_table: 1;  // bit 12 (PAT for 4 MiB)
-    uint16_t reserved_1          : 9;  // bits 13..21 (must be 0)
-    uint16_t lower_address       : 10; // bits 31..22 of physical base (4 MiB aligned)
-
-    uint8_t  higher_address;           // bits 39..32 (0 in 32-bit non-PAE)
+    /* remaining bits packed into 24 bits using uint16_t bitfields across two words */
+    uint16_t global_page    : 1;  // G
+    uint16_t ignored        : 3;  // Ignored
+    uint16_t pat            : 1;  // PAT
+    uint16_t higher_address : 8;  // bits 39:32
+    uint16_t reserved_2     : 1;  // reserved
+    uint16_t lower_address  : 10; // bits 31:22 (4 MiB-aligned page frame number)
 } __attribute__((packed));
 
 /**
@@ -92,13 +78,13 @@ struct PageDirectory {
 /**
  * Containing page manager states.
  * 
- * @param page_frame_map       Bitmap of frame usage; true if the frame is allocated
- * @param free_page_frame_count Number of free 4 MiB frames available
+ * @param page_frame_map Keeping track empty space. True when the page frame is currently used
+ * ...
  */
 struct PageManagerState {
-    bool     page_frame_map[PAGE_FRAME_MAX_COUNT];
+    bool     page_frame_map[PAGE_FRAME_MAX_COUNT]; /* true = used */
     uint32_t free_page_frame_count;
-    // Add more fields if needed (e.g., next-fit pointer)
+    uint8_t* physical_addr_pointer; /* optional pointer to base of managed physical memory */
 } __attribute__((packed));
 
 
@@ -115,8 +101,8 @@ struct PageManagerState {
  */
 void update_page_directory_entry(
     struct PageDirectory *page_dir,
-    void *physical_addr, 
-    void *virtual_addr, 
+    void *physical_addr,
+    void *virtual_addr,
     struct PageDirectoryEntryFlag flag
 );
 
@@ -157,13 +143,5 @@ bool paging_allocate_user_page_frame(struct PageDirectory *page_dir, void *virtu
  * @return              Will return true if success, false otherwise
  */
 bool paging_free_user_page_frame(struct PageDirectory *page_dir, void *virtual_addr);
-
-struct PageDirectory* paging_create_new_page_directory(void);
-
-bool paging_free_page_directory(struct PageDirectory* page_dir);
-
-struct PageDirectory* paging_get_current_page_directory_addr(void);
-
-void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr);
 
 #endif
