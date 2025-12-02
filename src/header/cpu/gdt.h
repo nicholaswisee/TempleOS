@@ -74,7 +74,6 @@ struct GDTR {
     uint16_t                     size;
     struct GlobalDescriptorTable *address;
 } __attribute__((packed));
-void set_tss_register(void);
 
 void gdt_install_tss(void);
 

@@ -919,7 +919,7 @@ uint32_t allocate_block(void) {
 
 int8_t read(struct EXT2DriverRequest request) {
     // Initial validation
-    if (!request.buf || request.buffer_size == 0) {
+    if (request.buffer_size == 0) {
         return -1;
     }
 
