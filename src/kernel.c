@@ -90,18 +90,16 @@ void test_paging(void) {
 }
 
 void kernel_setup(void) {
-    load_gdt(&_gdt_gdtr);
-    pic_remap();
-    initialize_idt();
-    activate_keyboard_interrupt();
-
+    load_gdt(&_gdt_gdtr);           // 1. Load GDT first
+    pic_remap();                     // 2. Remap PIC
+    initialize_idt();                // 3. Setup IDT
+    gdt_install_tss();               // 4. Install TSS base address
+    set_tss_register();              // 5. Load TR register
+    activate_keyboard_interrupt();   // 6. Enable keyboard
     framebuffer_clear();
     framebuffer_set_cursor(0, 0);
-
-    framebuffer_print(0, 0, "NO MORE FUCKING BOOTLOOP", 0xF, 0);
+    initialize_filesystem_ext2();
+    framebuffer_print(0, 0, "=== init TSS complete ===", 0xB, 0);
     
-    // Run paging tests
-    test_paging();
-    
-    while (1) __asm__("hlt");
+    // ... rest of kernel
 }
