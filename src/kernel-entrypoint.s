@@ -1,10 +1,8 @@
 global loader                        ; the entry symbol for ELF
 global load_gdt                      ; load GDT table
 global set_tss_register              ; set tss register to GDT entry
-global loader_virtual
 extern kernel_setup                  ; kernel C entrypoint
 extern _paging_kernel_page_directory ; kernel page directory
-
 
 KERNEL_VIRTUAL_BASE equ 0xC0000000    ; kernel virtual memory
 KERNEL_STACK_SIZE   equ 2097152       ; size of stack in bytes
@@ -27,17 +25,11 @@ align 4             ; the code must be 4 byte aligned
 
 
 ; start of the text (code) section
-section .setup.text exec
+section .setup.text 
 loader equ (loader_entrypoint - KERNEL_VIRTUAL_BASE)
 loader_entrypoint:         ; the loader label (defined as entry point in linker script)
     ; Set CR3 (CPU page register)
     mov eax, _paging_kernel_page_directory - KERNEL_VIRTUAL_BASE
-    ; mov cr3, eax
-
-    mov dword [eax], 0x00000083
-
-    mov dword [eax + 0xC00], 0x00000083
-
     mov cr3, eax
 
     ; Use 4 MB paging

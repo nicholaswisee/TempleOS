@@ -50,15 +50,20 @@ struct PageDirectoryEntryFlag {
  * - "Bits 31:22 of address" is called lower_address in kit
  */
 struct PageDirectoryEntry {
-    struct PageDirectoryEntryFlag flag;   // 8 bits
-
-    /* remaining bits packed into 24 bits using uint16_t bitfields across two words */
-    uint16_t global_page    : 1;  // G
-    uint16_t ignored        : 3;  // Ignored
-    uint16_t pat            : 1;  // PAT
-    uint16_t higher_address : 8;  // bits 39:32
-    uint16_t reserved_2     : 1;  // reserved
-    uint16_t lower_address  : 10; // bits 31:22 (4 MiB-aligned page frame number)
+    uint32_t present_bit         : 1;  // bit 0
+    uint32_t write_bit           : 1;  // bit 1
+    uint32_t user_supervisor_bit : 1;  // bit 2
+    uint32_t write_through_bit   : 1;  // bit 3
+    uint32_t cache_disable_bit   : 1;  // bit 4
+    uint32_t accessed_bit        : 1;  // bit 5
+    uint32_t dirty_bit           : 1;  // bit 6
+    uint32_t use_pagesize_4_mb   : 1;  // bit 7 (PS)
+    uint32_t global_page         : 1;  // bit 8 (G)
+    uint32_t ignored             : 3;  // bits 11:9
+    uint32_t pat                 : 1;  // bit 12
+    uint32_t higher_address      : 8;  // bits 20:13 -> physical addr bits 39:32
+    uint32_t reserved            : 1;  // bit 21 (must be 0)
+    uint32_t lower_address       : 10; // bits 31:22 -> physical addr bits 31:22
 } __attribute__((packed));
 
 /**
