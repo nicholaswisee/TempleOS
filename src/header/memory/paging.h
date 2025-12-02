@@ -149,4 +149,8 @@ bool paging_allocate_user_page_frame(struct PageDirectory *page_dir, void *virtu
  */
 bool paging_free_user_page_frame(struct PageDirectory *page_dir, void *virtual_addr);
 
+struct PageDirectory* paging_create_new_page_directory(void);
+
+bool paging_free_page_directory(struct PageDirectory *page_dir);
+
 #endif

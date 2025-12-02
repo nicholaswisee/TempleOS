@@ -3,7 +3,6 @@
 #include <stddef.h>
 #include "../header/stdlib/string.h"
 #include "../header/filesystem/ext2.h"
-#include "../header/text/framebuffer.h"
 
 
 // big credits to: Faza's kasuh Nayaka Dzulfaqqar GOAT IF'23 almost everything here is taught by the man himself 
