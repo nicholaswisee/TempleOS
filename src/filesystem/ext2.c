@@ -184,7 +184,7 @@ void create_ext2(){
 
             uint32_t root_dir_data_relative = root_dir_data_block_actual - first_block_in_group_abs_range; 
 
-            if (root_dir_data_relative >= BLOCKS_PER_GROUP){
+            if (root_dir_data_relative < BLOCKS_PER_GROUP){
                 buf.buf[root_dir_data_relative/8] |= (1 << (root_dir_data_relative % 8));
             }
         }
@@ -901,9 +901,11 @@ uint32_t allocate_block(void) {
                 
                 // Write metadata back to disk
                 struct BlockBuffer temp;
+                memset(temp.buf, 0, BLOCK_SIZE);
                 memcpy(temp.buf, &superblock, sizeof(superblock));
                 write_blocks(temp.buf, 1, 1);
                 
+                memset(temp.buf, 0, BLOCK_SIZE); 
                 memcpy(temp.buf, &blockGroupDescriptorTable, sizeof(blockGroupDescriptorTable));
                 write_blocks(temp.buf, 2, 1);
                 
@@ -1054,27 +1056,41 @@ void write_inode(uint32_t inode_num, struct EXT2Inode *inode) {
     uint32_t local = inode_to_local(inode_num);
     uint32_t inode_table_lba = blockGroupDescriptorTable.table[bgd].bg_inode_table;
     
-    struct EXT2InodeTable table;
-    read_blocks(&table, inode_table_lba, INODES_TABLE_BLOCK_COUNT);
-    memcpy(&table.table[local], inode, sizeof(struct EXT2Inode));
-    write_blocks(&table, inode_table_lba, INODES_TABLE_BLOCK_COUNT);
+    // Calculate which block within the inode table contains this inode
+    uint32_t inodes_per_block = BLOCK_SIZE / sizeof(struct EXT2Inode);
+    uint32_t block_offset = local / inodes_per_block;
+    uint32_t inode_offset = local % inodes_per_block;
+    
+    // Read only the specific block containing this inode
+    uint8_t buf[BLOCK_SIZE];
+    read_blocks(buf, inode_table_lba + block_offset, 1);
+    
+    // Update the specific inode
+    struct EXT2Inode *inode_ptr = (struct EXT2Inode *)buf;
+    memcpy(&inode_ptr[inode_offset], inode, sizeof(struct EXT2Inode));
+    
+    // Write back only that block
+    write_blocks(buf, inode_table_lba + block_offset, 1);
 }
 
 // Helper function to read inode from disk
 void read_inode(uint32_t inode_num, struct EXT2Inode *inode) {
     uint32_t bgd = inode_to_bgd(inode_num);
-    uint32_t local = inode_to_local(inode_num);  // make 0-based
+    uint32_t local = inode_to_local(inode_num);
     uint32_t inode_table_lba = blockGroupDescriptorTable.table[bgd].bg_inode_table;
-
+    
+    // Calculate which block within the inode table contains this inode
     uint32_t inodes_per_block = BLOCK_SIZE / sizeof(struct EXT2Inode);
     uint32_t block_offset = local / inodes_per_block;
     uint32_t inode_offset = local % inodes_per_block;
-
+    
+    // Read only the specific block containing this inode
     uint8_t buf[BLOCK_SIZE];
     read_blocks(buf, inode_table_lba + block_offset, 1);
-
-    struct EXT2Inode *inode_block = (struct EXT2Inode *)buf;
-    memcpy(inode, &inode_block[inode_offset], sizeof(struct EXT2Inode));
+    
+    // Copy the specific inode
+    struct EXT2Inode *inode_ptr = (struct EXT2Inode *)buf;
+    memcpy(inode, &inode_ptr[inode_offset], sizeof(struct EXT2Inode));
 }
 
 
@@ -1319,6 +1335,7 @@ int8_t write(struct EXT2DriverRequest *request) {
             if (blk == 0) return -1;
             new_inode.i_block[i] = blk;
             uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+            
             write_blocks(buf_ptr, blk, 1);
             buf_ptr += to_write;
             remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;
@@ -1337,6 +1354,8 @@ int8_t write(struct EXT2DriverRequest *request) {
                 if (blk == 0) return -1;
                 pointers[i] = blk;
                 uint32_t to_write = (remaining_size < BLOCK_SIZE) ? remaining_size : BLOCK_SIZE;
+
+                
                 write_blocks(buf_ptr, blk, 1);
                 buf_ptr += to_write;
                 remaining_size = (remaining_size > BLOCK_SIZE) ? remaining_size - BLOCK_SIZE : 0;

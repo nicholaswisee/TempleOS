@@ -9,6 +9,12 @@
 #define CURSOR_PORT_CMD    0x03D4
 #define CURSOR_PORT_DATA   0x03D5
 
+
+#define FRAMEBUFFER_WIDTH   80
+#define FRAMEBUFFER_HEIGHT  25
+
+#define SCROLL_BUFFER_LINES 128
+
 /**
  * Terminal framebuffer
  * Resolution: 80x25
@@ -45,5 +51,11 @@ void framebuffer_set_cursor(uint8_t r, uint8_t c);
  */
 void framebuffer_clear(void);
 void framebuffer_print(uint8_t row, uint8_t col, const char *str, uint8_t fg, uint8_t bg);
+
+void putc(char c, uint32_t color); 
+
+void puts(char *str, uint32_t count, uint32_t color); 
+
+void framebuffer_scroll_up(void);
 
 #endif

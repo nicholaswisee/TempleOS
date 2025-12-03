@@ -92,6 +92,12 @@ int main(int argc, char *argv[]) {
         fseek(fptr_target, 0, SEEK_SET);
         fread(file_buffer, filesize, 1, fptr_target);
         fclose(fptr_target);
+
+        printf("File buffer bytes: ");
+        for (int i = 0; i < 10 && i < (int)filesize; i++) {
+            printf("%02x ", file_buffer[i]);
+        }
+        printf("\n");
     }
 
     printf("Filename : %s\n", argv[1]);
@@ -136,14 +142,20 @@ int main(int argc, char *argv[]) {
             printf("File already exists with same content\n");
         }
     }
-
-    // Write file
-    retcode = write(&request);
-    if (retcode == 1 && is_replace) {
-        // TODO: delete and rewrite
-        retcode = write(&request);
+    printf("Before write, storage at 0x2a00: ");
+    for (int i = 0; i < 10; i++) {
+        printf("%02x ", image_storage[0x2a00 + i]);
     }
+    // Write fil
     
+    retcode = write(&request);
+        printf("After write, checking storage at 0x2a00: ");
+    for (int i = 0; i < 10; i++) {
+        printf("%02x ", image_storage[0x2a01 + i]);
+    }
+    printf("\n");
+    printf("Block number for 0x2a00 = %d\n", 0x2a00 / BLOCK_SIZE);
+
     if (retcode == 0)
         puts("Write success");
     else if (retcode == 1)

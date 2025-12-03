@@ -70,10 +70,22 @@ kernel:
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/filesystem/ext2.c -o $(OUTPUT_FOLDER)/ext2.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/stdlib/string.c -o $(OUTPUT_FOLDER)/string.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/memory/paging.c -o $(OUTPUT_FOLDER)/paging.o
-	
 
-
-	@$(LIN) $(LFLAGS) bin/*.o -o $(OUTPUT_FOLDER)/kernel
+	@$(LIN) $(LFLAGS) \
+		$(OUTPUT_FOLDER)/kernel-entrypoint.o \
+		$(OUTPUT_FOLDER)/intsetup.o \
+		$(OUTPUT_FOLDER)/kernel.o \
+		$(OUTPUT_FOLDER)/gdt.o \
+		$(OUTPUT_FOLDER)/framebuffer.o \
+		$(OUTPUT_FOLDER)/portio.o \
+		$(OUTPUT_FOLDER)/idt.o \
+		$(OUTPUT_FOLDER)/interrupt.o \
+		$(OUTPUT_FOLDER)/keyboard.o \
+		$(OUTPUT_FOLDER)/disk.o \
+		$(OUTPUT_FOLDER)/ext2.o \
+		$(OUTPUT_FOLDER)/string.o \
+		$(OUTPUT_FOLDER)/paging.o \
+        -o $(OUTPUT_FOLDER)/kernel
 	@echo Linking object files and generate elf32...
 	@rm -f *.o
 
@@ -91,13 +103,13 @@ iso: kernel
 	@cp $(SOURCE_FOLDER)/menu.lst   $(OUTPUT_FOLDER)/iso/boot/grub/
 	
 user-shell:
-	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
-	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-shell.c -o user-shell.o
-	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
-		crt0.o user-shell.o -o $(OUTPUT_FOLDER)/shell
+	@$(ASM) -f elf32 $(SOURCE_FOLDER)/crt0.s -o $(OUTPUT_FOLDER)/crt0.o
+	@$(CC) $(CFLAGS) -fno-pie -c \
+		$(SOURCE_FOLDER)/user/user-shell.c -o $(OUTPUT_FOLDER)/user-shell.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -m elf_i386 \
+        $(OUTPUT_FOLDER)/crt0.o $(OUTPUT_FOLDER)/user-shell.o -o $(OUTPUT_FOLDER)/shell
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
-	@rm -f *.o
 
 insert-shell: inserter user-shell
 	@echo Inserting shell into root directory...

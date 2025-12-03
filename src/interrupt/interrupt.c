@@ -3,6 +3,38 @@
 #include "../header/cpu/gdt.h"
 #include "../header/text/framebuffer.h"
 #include "../header/driver/keyboard.h"
+#include "../header/filesystem/ext2.h"
+
+void syscall(struct InterruptFrame frame) {
+    framebuffer_write(24, 79, '0' + frame.cpu.general.eax, 0x0E, 0);
+ 
+    switch (frame.cpu.general.eax) {
+        case 0:
+            *((int8_t*) frame.cpu.general.ecx) = read(
+                *(struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+        case 4:
+            get_keyboard_buffer((char*) frame.cpu.general.ebx);
+            break;
+        case 5: 
+            putc(
+                *((char*) frame.cpu.general.ebx), 
+                frame.cpu.general.ecx
+            );
+            break;
+        case 6:
+            puts(
+                (char*) frame.cpu.general.ebx, 
+                frame.cpu.general.ecx, 
+                frame.cpu.general.edx
+            ); // Assuming puts() exist in kernel
+            break;
+        case 7: 
+            keyboard_state_activate();
+            break;
+    }
+}
 
 
 void io_wait(void) {
@@ -79,40 +111,26 @@ void main_interrupt_handler(struct InterruptFrame frame){
             break;
 
 
-        // Hardware IRQ
-        case PIC1_OFFSET + IRQ_KEYBOARD:
+        
+        case 0x20:  // IRQ_TIMER
+            pic_ack(IRQ_TIMER);
+            break;
+
+        case 0x21:  // IRQ_KEYBOARD
             keyboard_isr();
             pic_ack(IRQ_KEYBOARD);
             break;
 
-		case PIC1_OFFSET + IRQ_TIMER:
-            pic_ack(IRQ_TIMER);
-            break;
-        
-		case PIC1_OFFSET + IRQ_CASCADE:
-        case PIC1_OFFSET + IRQ_COM2:
-        case PIC1_OFFSET + IRQ_COM1:
-        case PIC1_OFFSET + IRQ_LPT2:
-        case PIC1_OFFSET + IRQ_FLOPPY_DISK:
-        case PIC1_OFFSET + IRQ_LPT1_SPUR:
-        case PIC2_OFFSET + IRQ_CMOS:
-        case PIC2_OFFSET + IRQ_PERIPHERAL_1:
-        case PIC2_OFFSET + IRQ_PERIPHERAL_2:
-        case PIC2_OFFSET + IRQ_PERIPHERAL_3:
-        case PIC2_OFFSET + IRQ_MOUSE:
-        case PIC2_OFFSET + IRQ_FPU:
-        case PIC2_OFFSET + IRQ_PRIMARY_ATA:
-        case PIC2_OFFSET + IRQ_SECOND_ATA:
+        case 0x22 ... 0x2F:  // Other hardware IRQs
             pic_ack(frame.int_number - PIC1_OFFSET);
             break;
 
-
-		// Software Interrupt, placeholder for syscall
-        case 0x80:
-            framebuffer_write(5, 0, 'S', 0xE, 0);
+        // Software Interrupt - Syscall
+        case 0x30:
+            syscall(frame);
             break;
 
-		// Unknown Interrupt	
+        // Unknown Interrupt	
         default:
             framebuffer_write(10, 0, '?', 0xC, 0);
             break;

@@ -14,6 +14,7 @@ __attribute__((aligned(0x1000))) struct PageDirectory _paging_kernel_page_direct
         [0] = {
             .present_bit       = 1,
             .write_bit         = 1,
+            .user_supervisor_bit = 1,
             .use_pagesize_4_mb = 1,
             .lower_address     = 0,
         },

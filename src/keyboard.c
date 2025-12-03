@@ -45,8 +45,11 @@ static struct KeyboardDriverState keyboard_state = {
 
 void keyboard_isr(void) {
     uint8_t scancode = in(KEYBOARD_DATA_PORT);
+    if (scancode & 0x80){
+        return; 
+    }
 
-   if (keyboard_state.keyboard_input_on) {
+    if (keyboard_state.keyboard_input_on) {
 	switch (scancode) {
 		case SCANCODE_LSHIFT_PRESS:
 		case SCANCODE_RSHIFT_PRESS:

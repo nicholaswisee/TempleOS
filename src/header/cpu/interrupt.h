@@ -142,6 +142,8 @@ struct InterruptFrame {
     struct InterruptStack int_stack;
 } __attribute__((packed));
 
+void syscall(struct InterruptFrame frame);
+
 
 
 // Activate PIC mask for keyboard only

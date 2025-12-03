@@ -5,3 +5,6 @@ section .text
 _start:
     call main
     jmp  $
+
+.loop: 
+    jmp .loop

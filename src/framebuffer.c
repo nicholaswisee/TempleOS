@@ -5,6 +5,30 @@
 #include "header/stdlib/string.h"
 #include "header/cpu/portio.h"
 
+uint8_t NEWLINE_POS = 0;
+uint8_t COLUMN = 0;
+uint8_t COL_TABLE[25];
+static char scroll_buffer[SCROLL_BUFFER_LINES][FRAMEBUFFER_WIDTH];
+static int first_buffer_line = 0;
+
+void framebuffer_scroll_up(void) {
+    volatile uint16_t* fb = (volatile uint16_t*) FRAMEBUFFER_MEMORY_OFFSET;
+    for (int x = 0; x < FRAMEBUFFER_WIDTH; ++x) {
+        char c = (char)(fb[x] & 0xFF); // Get character
+        scroll_buffer[first_buffer_line][x] = c; // Store character in scroll buffer
+    }
+    first_buffer_line = (first_buffer_line + 1) % SCROLL_BUFFER_LINES; // Update first buffer line index
+    
+    for (int y = 0; y < FRAMEBUFFER_HEIGHT - 1; ++y) {
+        for (int x = 0; x < FRAMEBUFFER_WIDTH; ++x) {
+            fb[y * FRAMEBUFFER_WIDTH + x] = fb[(y + 1) * FRAMEBUFFER_WIDTH + x]; // Shift up
+        }
+    }
+    for (int x = 0; x < FRAMEBUFFER_WIDTH; ++x) {
+        fb[(FRAMEBUFFER_HEIGHT - 1) * FRAMEBUFFER_WIDTH + x] = ' ' | (0x07 << 8);
+    }
+} 
+
 void framebuffer_set_cursor(uint8_t r, uint8_t c) {
     uint16_t pos = r * 80 + c;
 
@@ -75,5 +99,62 @@ void framebuffer_print(uint8_t row, uint8_t col, const char *str, uint8_t fg, ui
             }
         }
         str++;
+    }
+}
+void putc(char c, uint32_t color) {
+    switch (c) {
+        case '\n':
+            NEWLINE_POS++;
+            COLUMN = 0;
+            if (NEWLINE_POS >= FRAMEBUFFER_HEIGHT) {
+                framebuffer_scroll_up();
+                NEWLINE_POS = FRAMEBUFFER_HEIGHT - 1; // Reset to last line after scroll
+            }
+            // framebuffer_set_cursor(NEWLINE_POS, COLUMN);
+            break;
+        case '\b':
+            if (COLUMN > 0) {
+                COLUMN--;
+            } else if (NEWLINE_POS > 0) {
+                NEWLINE_POS--;
+                COLUMN = 79;
+            }
+            // framebuffer_set_cursor(NEWLINE_POS, COLUMN);
+            framebuffer_write(NEWLINE_POS, COLUMN, ' ', color, 0);
+            break;
+        case '\t':
+            COLUMN = (COLUMN + 4) & ~3; // Tab to next multiple of 4
+            if (COLUMN >= FRAMEBUFFER_WIDTH) {
+                COLUMN = 0;
+                NEWLINE_POS++;
+
+                if (NEWLINE_POS >= FRAMEBUFFER_HEIGHT) {
+                    framebuffer_scroll_up();
+                    NEWLINE_POS = FRAMEBUFFER_HEIGHT - 1; // Reset to last line after scroll
+                }
+            }
+            break;
+        case '\0':
+            return;
+        default:
+            framebuffer_write(NEWLINE_POS, COLUMN++, c, color, 0);
+            if (COLUMN >= FRAMEBUFFER_WIDTH) {
+                COLUMN = 0;
+                NEWLINE_POS++;
+
+                if(NEWLINE_POS >= FRAMEBUFFER_HEIGHT) {
+                    framebuffer_scroll_up();
+                    NEWLINE_POS = FRAMEBUFFER_HEIGHT - 1; // Reset to last line after scroll
+                }
+            }
+            break;
+    }
+    framebuffer_set_cursor(NEWLINE_POS, COLUMN);
+}
+
+
+void puts(char *str, uint32_t count, uint32_t color) {
+    for (uint32_t i = 0; i < count; i++) {
+        putc(str[i], color);
     }
 }
