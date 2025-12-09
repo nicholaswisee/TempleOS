@@ -23,7 +23,7 @@ DISK_NAME = storage
 disk: 
 	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
 
-run: all
+run: 
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
 		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M; \
 	fi
@@ -68,12 +68,13 @@ kernel:
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/interrupt/interrupt.c -o $(OUTPUT_FOLDER)/interrupt.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/keyboard.c -o $(OUTPUT_FOLDER)/keyboard.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/driver/disk.c -o $(OUTPUT_FOLDER)/disk.o
+	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/driver/cmos.c -o $(OUTPUT_FOLDER)/cmos.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/filesystem/ext2.c -o $(OUTPUT_FOLDER)/ext2.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/stdlib/string.c -o $(OUTPUT_FOLDER)/string.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/memory/paging.c -o $(OUTPUT_FOLDER)/paging.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/process/process.c -o $(OUTPUT_FOLDER)/process.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/process/scheduler.c -o $(OUTPUT_FOLDER)/scheduler.o
-
+	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/user/user-syscall.c -o $(OUTPUT_FOLDER)/user-syscall.o
 
 	@$(LIN) $(LFLAGS) \
 		$(OUTPUT_FOLDER)/kernel-entrypoint.o \
@@ -87,6 +88,7 @@ kernel:
 		$(OUTPUT_FOLDER)/interrupt.o \
 		$(OUTPUT_FOLDER)/keyboard.o \
 		$(OUTPUT_FOLDER)/disk.o \
+		$(OUTPUT_FOLDER)/cmos.o \
 		$(OUTPUT_FOLDER)/ext2.o \
 		$(OUTPUT_FOLDER)/string.o \
 		$(OUTPUT_FOLDER)/paging.o \
@@ -117,6 +119,16 @@ user-shell:
         $(OUTPUT_FOLDER)/crt0.o $(OUTPUT_FOLDER)/user-shell.o -o $(OUTPUT_FOLDER)/shell
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
+
+insert-user-apps: inserter user-shell user-clock
+	@echo Inserting user apps into root directory...
+	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
+	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
+
+user-clock: 
+	@$(CC) $(CFLAGS) -fno-pie -c $(SOURCE_FOLDER)/user/clock.c -o $(OUTPUT_FOLDER)/clock.o
+	@$(LIN) -m elf_i386 -Ttext 0x0 $(OUTPUT_FOLDER)/clock.o $(OUTPUT_FOLDER)/user-syscall.o -o $(OUTPUT_FOLDER)/clock.elf
+	@objcopy -O binary $(OUTPUT_FOLDER)/clock.elf $(OUTPUT_FOLDER)/clock
 
 insert-shell: inserter user-shell
 	@echo Inserting shell into root directory...
