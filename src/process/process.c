@@ -3,7 +3,38 @@
 #include "header/stdlib/string.h"
 #include "header/cpu/gdt.h"
 
+struct ProcessState process_manager_state = {
+    .active_process_count = 0,
+    .last_pid = 0
+};
 
+struct ProcessControlBlock _process_list[PROCESS_COUNT_MAX];
+
+
+static uint32_t ceil_div(uint32_t a, uint32_t b) {
+    return (a + b - 1) / b;
+}
+
+uint32_t process_generate_new_pid(void) {
+    for (int i = 0; i < PROCESS_COUNT_MAX; ++i) {
+        if(_process_list[i].metadata.state == Inactive) return i;
+    }
+    return process_manager_state.last_pid++;
+}
+
+int32_t process_list_get_inactive_index() {
+    for (int i = 0; i < PROCESS_COUNT_MAX; ++i){
+        if(_process_list[i].metadata.state == Inactive) return i;
+    }
+    return -1;
+}
+
+struct ProcessControlBlock* process_get_current_running_pcb_pointer(void) {
+    for (int i = 0; i < PROCESS_COUNT_MAX; ++i) {
+        if(_process_list[i].metadata.state == Active) return &_process_list[i];
+    }
+    return NULL;
+}
 
 int32_t process_create_user_process(struct EXT2DriverRequest request) {
     int32_t retcode = PROCESS_CREATE_SUCCESS; 
@@ -20,16 +51,51 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
 
     // Check whether memory is enough for the executable and additional frame for user stack
     uint32_t page_frame_count_needed = ceil_div(request.buffer_size + PAGE_FRAME_SIZE, PAGE_FRAME_SIZE);
+    if (page_frame_count_needed == 0) page_frame_count_needed = 1;
     if (!paging_allocate_check(page_frame_count_needed) || page_frame_count_needed > PROCESS_PAGE_FRAME_COUNT_MAX) {
         retcode = PROCESS_CREATE_FAIL_NOT_ENOUGH_MEMORY;
         goto exit_cleanup;
     }
 
-    // Process PCB 
+    // 1. Get Inactive PCB
     int32_t p_index = process_list_get_inactive_index();
     struct ProcessControlBlock *new_pcb = &(_process_list[p_index]);
 
+    // 2. Create New Page Directory
+    struct PageDirectory *new_pd = paging_create_new_page_directory();
+    if (new_pd == NULL) {
+        retcode = PROCESS_CREATE_FAIL_NOT_ENOUGH_MEMORY;
+        goto exit_cleanup;
+    }
+    
+    // 3. Initialize PCB
+    new_pcb->context.page_directory_virtual_addr = new_pd;
     new_pcb->metadata.pid = process_generate_new_pid();
+    new_pcb->metadata.state = PROCESS_STATE_READY;
+    struct PageDirectory *previous_pd = paging_get_current_page_directory_addr();
+    paging_use_page_directory(new_pd);
+
+    // 5. Allocate frames starting at virtual address 0
+    for (uint32_t i = 0; i < page_frame_count_needed; i++) {
+        paging_allocate_user_page_frame(new_pd, (void*)(i * PAGE_FRAME_SIZE));
+    }
+
+    // 6. Read the shell/program from filesystem into memory (at 0x0)
+    struct EXT2DriverRequest read_req = request;
+    read_req.buf = (void*)0; // Read directly into the new process's memory at 0x0
+    read_req.buffer_size = request.buffer_size;
+    
+    int8_t res = read(read_req);
+    
+    if (res != 0) {
+        retcode = 1; // Read failed
+        new_pcb->metadata.state = PROCESS_STATE_FINISHED;
+    } else {
+        process_manager_state.active_process_count++;
+    }
+
+    // 7. Restore Kernel PD
+    paging_use_page_directory(previous_pd);
 
 exit_cleanup:
     return retcode;
