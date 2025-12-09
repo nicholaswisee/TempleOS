@@ -50,6 +50,8 @@
 #define PROCESS_STATE_RUNNING    1
 #define PROCESS_STATE_BLOCKED   3
 
+
+
 enum PROCESS_STATE {
     Inactive,
     Active,
@@ -120,5 +122,13 @@ int32_t process_create_user_process(struct EXT2DriverRequest request);
  * @return    True if process destruction success
  */
 bool process_destroy(uint32_t pid);
+
+void process_terminate_current(int status);
+
+int32_t process_terminate_by_pid(uint32_t pid);
+
+int32_t process_get_process_list(struct ProcessInfo *buf, uint32_t max_entries);
+
+void process_terminate_current(int status);
 
 #endif

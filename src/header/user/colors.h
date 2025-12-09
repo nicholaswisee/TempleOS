@@ -21,8 +21,6 @@
 #define BIOS_YELLOW      0xE   // Yellow
 #define BIOS_WHITE       0xF   // White
 
-//TODO (Optional) : Add Extended VGA Color Palette
-/* ONLY IF WE GOT GRAPHICAL FRAMEBUFFER */
 
 
 #endif // __COLORS_H__

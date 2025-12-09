@@ -49,6 +49,8 @@
 #define EXT2_N_BLOCKS 15
 #define NUM_POINTERS_PER_BLOCK (BLOCK_SIZE / sizeof(uint32_t))
 #define EXT2_FT_SYMLINK 7
+
+#define ROOT_INODE 1
 /**
  * EXT2DriverRequest
  * Derived dand modified from FAT32DriverRequest legacy IF2130 OS 
@@ -218,7 +220,7 @@ struct EXT2DirectoryEntry
      * 8bit unsigned value used to indicate file type.
      */
     uint8_t file_type;
-
+    char name[];
 }__attribute__((packed));
 
 /**

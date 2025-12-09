@@ -14,8 +14,6 @@
 #include "header/process/process.h"
 #include "header/process/scheduler.h"
 
-// ...existing code for print_hex and test_paging...
-
 void kernel_setup(void) {
     uint32_t esp;
     asm volatile("mov %%esp, %0" : "=r"(esp));

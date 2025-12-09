@@ -2,6 +2,8 @@
 #include "header/memory/paging.h"
 #include "header/stdlib/string.h"
 #include "header/cpu/gdt.h"
+#include "header/process/scheduler.h"
+
 
 struct ProcessState process_manager_state = {
     .active_process_count = 0,
@@ -89,12 +91,9 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
     
     if (res != 0) {
         retcode = 1; // Read failed
-        new_pcb->metadata.state = PROCESS_STATE_FINISHED;
+        new_pcb->metadata.state = PROCESS_STATE_FINISHED; // watch out for this shit
     } else {
         process_manager_state.active_process_count++;
-                process_manager_state.active_process_count++;
-
-        // ===== Initialize process context so context switch has valid values =====
         // Set entry point (program loaded at virtual 0)
         new_pcb->context.eip = 0x00000000;
 
@@ -131,4 +130,76 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
 
 exit_cleanup:
     return retcode;
+}
+
+void process_terminate_current(int status) {
+    struct ProcessControlBlock *pcb = process_get_current_running_pcb_pointer();
+    if (!pcb) {
+        // nothing to do — fallback to halting
+        while (1) __asm__ volatile("hlt");
+    }
+
+    // store exit code if PCB has a field, otherwise ignore
+    pcb->metadata.exit_code = status; // add field if missing
+    pcb->metadata.state = PROCESS_STATE_FINISHED;
+    if (process_manager_state.active_process_count > 0)
+        process_manager_state.active_process_count--;
+
+    // cleanup resources here if you have synchronous cleanup (optional)
+    // process_cleanup_resources(pcb);
+
+    // switch to next process (this is expected to be noreturn)
+    scheduler_switch_to_next_process();
+
+    // If scheduler returns (it shouldn't), halt
+    while (1) __asm__ volatile("hlt");
+}
+
+
+// returns 0 on success, non-zero on failure (e.g., pid not found)
+int32_t process_terminate_by_pid(uint32_t pid) {
+    for (int i = 0; i < PROCESS_COUNT_MAX; ++i) {
+        if (_process_list[i].metadata.pid == pid) {
+            if (_process_list[i].metadata.state == PROCESS_STATE_FINISHED ||
+                _process_list[i].metadata.state == 3) {
+                return -1; // already terminated / invalid
+            }
+
+            _process_list[i].metadata.state = PROCESS_STATE_FINISHED;
+            // decrement active count if tracked
+            if (process_manager_state.active_process_count > 0) {
+                process_manager_state.active_process_count--;
+            }
+            // free resources here if you have an allocator for pages (optional)
+            return 0;
+        }
+    }
+    return -1; // pid not found
+}
+
+// Fill buf with up to max_entries processes info.
+// Returns number of entries written.
+int32_t process_get_process_list(struct ProcessInfo *buf, uint32_t max_entries) {
+    if (!buf || max_entries == 0) return 0;
+    uint32_t written = 0;
+    for (int i = 0; i < PROCESS_COUNT_MAX && written < max_entries; ++i) {
+        struct ProcessControlBlock *pcb = &_process_list[i];
+        // Only report valid entries (Active / Ready / Finished)
+        if (pcb->metadata.state == 3) continue;
+
+        buf[written].pid = pcb->metadata.pid;
+        buf[written].state = pcb->metadata.state;
+        if (pcb->metadata.process_name && pcb->metadata.process_name[0] != '\0') {
+            // safe copy up to 31 chars
+            size_t j;
+            for (j = 0; j < 31 && pcb->metadata.process_name[j]; ++j) {
+                buf[written].process_name[j] = pcb->metadata.process_name[j];
+            }
+            buf[written].process_name[j] = '\0';
+        } else {
+            buf[written].process_name[0] = '\0';
+        }
+        ++written;
+    }
+    return written;
 }

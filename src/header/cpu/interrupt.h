@@ -142,7 +142,7 @@ struct InterruptFrame {
     struct InterruptStack int_stack;
 } __attribute__((packed));
 
-void syscall(struct InterruptFrame frame);
+void syscall_handler(struct InterruptFrame frame);
 
 
 

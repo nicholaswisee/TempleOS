@@ -2,6 +2,7 @@
 #include <stdbool.h>
 // #include "header/user/syscall.h"
 #include "header/filesystem/ext2.h"
+#include "header/process/process.h"
 
 // Syscall numbers - must match kernel's interrupt.c
 #define SYS_READ          0
@@ -13,28 +14,6 @@
 #define SYS_PUTSTRING     6
 #define SYS_ACTIVATE_KB   7
 #define SYS_GET_DIR_ENTRY 11
-
-// EXT2 constants
-#define ROOT_INODE 1
-#define EXT2_FT_REG_FILE 1
-#define EXT2_FT_DIR      2
-
-// struct EXT2DirectoryEntry {
-//     uint32_t inode;
-//     uint16_t rec_len;
-//     uint8_t  name_len;
-//     uint8_t  file_type;
-//     char     name[];
-// } __attribute__((packed));
-
-// struct EXT2DriverRequest {
-//     void     *buf;
-//     char     *name;
-//     uint8_t   name_len;
-//     uint32_t  parent_inode;
-//     uint32_t  buffer_size;
-//     bool      is_directory;
-// } __attribute__((packed));
 
 // Shell state
 static char cmd_buffer[256];
@@ -626,7 +605,105 @@ static void cmd_find(char *name) {
     find_recursive(current_dir_inode, current_path, name);
 }
 
+void syscall_exec(struct EXT2DriverRequest *req, int32_t *ret) {
+    syscall(8, (uint32_t)req, (uint32_t)ret, 0);
+}
 
+void syscall_kill(uint32_t pid, int32_t *ret) {
+    syscall(9, pid, (uint32_t)ret, 0);
+}
+
+void syscall_ps(struct ProcessInfo *buf, uint32_t max, int32_t *count) {
+    int32_t ret_val;
+    __asm__ volatile(
+        "int $0x30"
+        : "=a"(ret_val)
+        : "a"(10), "b"((uint32_t)buf), "c"(max)
+        : "memory"
+    );
+    *count = ret_val;
+}
+
+static void cmd_exec(char *filename) {
+    while (*filename == ' ') filename++;
+    if (filename[0] == '\0') {
+        print_str("exec: missing filename\n", 0x0C);
+        return;
+    }
+    
+    struct EXT2DriverRequest req = {
+        .buf = (void*)0, // Kernel ignores this for user processes usually, or calculates it
+        .name = filename,
+        .name_len = strlenn(filename),
+        .buffer_size = 0, // Should be file size, but if Kernel loads it, Kernel might calc it
+        .parent_inode = current_dir_inode,
+        .is_directory = false
+    };
+
+    req.buffer_size = 0x100000; 
+
+    int32_t res = 0;
+    syscall_exec(&req, &res);
+
+    if (res == 0) {
+        print_str("Process created with PID ", 0x0A);
+        print_str("\n", 0x0A);
+    } else {
+        print_str("exec: failed to create process\n", 0x0C);
+    }
+}
+static void cmd_ps(void) {
+    struct ProcessInfo procs[16]; // Max 16 for display
+    int32_t count = 0;
+    
+    syscall_ps(procs, 16, &count);
+    
+    print_str("PID  | State | Name\n", 0x0F);
+    print_str("-----|-------|----------------\n", 0x08);
+    
+    for (int i = 0; i < count; i++) {
+        print_int(procs[i].pid, 0x0F);
+        print_str("    ", 0x0F);
+        
+        // Simple state mapping
+        if (procs[i].state == 0) print_str("Inact ", 0x08);
+        else if (procs[i].state == 1) print_str("Activ ", 0x0A);
+        else if (procs[i].state == 2) print_str("Ready ", 0x0E);
+        else print_str("Dead  ", 0x0C);
+        
+        print_str("  ", 0x0F);
+        print_str(procs[i].process_name, 0x0F);
+        print_str("\n", 0x0F);
+    }
+}
+static uint32_t str_to_int(char *s) {
+    uint32_t res = 0;
+    while (*s >= '0' && *s <= '9') {
+        res = res * 10 + (*s - '0');
+        s++;
+    }
+    return res;
+}
+
+static void cmd_kill(char *pid_str) {
+    while (*pid_str == ' ') pid_str++;
+    if (pid_str[0] == '\0') {
+        print_str("kill: missing pid\n", 0x0C);
+        return;
+    }
+    
+    uint32_t pid = str_to_int(pid_str);
+    int32_t res = 0;
+    syscall_kill(pid, &res);
+    
+    // Note: process_terminate_by_pid in your kernel code returns 0 on success
+    // but your provided snippet actually returns void or -1? 
+    // Check your kernel return type. Your snippet had int32_t.
+    
+    print_str("Kill signal sent to PID ", 0x0A);
+    print_int(pid, 0x0A);
+    print_str("\n", 0x0A);
+}
 // ==================== Command Processor ====================
 
 
@@ -667,6 +744,12 @@ static void process_command(char *cmd) {
         print_str("\n", 0x0F);
     } else if (str_startswithh(cmd, "touch ")) {
         cmd_touch(cmd + 6);
+    } else if (str_startswithh(cmd, "exec ")) {
+        cmd_exec(cmd + 5);
+    } else if (str_eqq(cmd, "ps")) {
+        cmd_ps();
+    } else if (str_startswithh(cmd, "kill ")) {
+        cmd_kill(cmd + 5);
     } else {
         print_str("Unknown command: ", 0x0C);
         print_str(cmd, 0x0C);

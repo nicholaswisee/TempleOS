@@ -4,9 +4,10 @@
 #include "../header/text/framebuffer.h"
 #include "../header/driver/keyboard.h"
 #include "../header/filesystem/ext2.h"
+#include "header/process/process.h"
 
 
-void syscall(struct InterruptFrame frame) {
+void syscall_handler(struct InterruptFrame frame) {
     framebuffer_write(24, 79, '0' + frame.cpu.general.eax, 0x0E, 0);
  
     switch (frame.cpu.general.eax) {
@@ -64,6 +65,29 @@ void syscall(struct InterruptFrame frame) {
             int8_t* result = (int8_t*) frame.cpu.general.ecx;
             *result = get_dir_entry(req);
             break;
+        }
+        case 21: 
+        {
+            uint32_t pid = (uint32_t) frame.cpu.general.ebx;
+            int32_t *out = (int32_t*) frame.cpu.general.ecx;
+            int32_t r = process_terminate_by_pid(pid);
+            if (out) *out = r;
+            break;
+        }
+        case 22 :
+        {
+            struct ProcessInfo *buf = (struct ProcessInfo*) frame.cpu.general.ebx;
+            uint32_t max_entries = frame.cpu.general.ecx;
+            int32_t *out_count = (int32_t*) frame.cpu.general.edx;
+            int32_t got = process_get_process_list(buf, max_entries);
+            if (out_count) *out_count = got;
+            break;
+        }
+        case 60: // SYS_EXIT
+        {
+            int status = (int)frame.cpu.general.ebx; 
+            process_terminate_current(status); 
+            break; 
         }
     }
 }
@@ -136,7 +160,7 @@ void main_interrupt_handler(struct InterruptFrame frame){
         case 0xB:  framebuffer_write(0,11, 'B', 0xC, 0); __asm__("hlt"); break; // Segment not present
         case 0xC:  framebuffer_write(0,12, 'C', 0xC, 0); __asm__("hlt"); break; // Stack-segment fault
         case 0xD:  framebuffer_write(0,13, 'D', 0xC, 0); __asm__("hlt"); break; // General protection fault
-        case 0xE:  framebuffer_write(0,14, 'E', 0xC, 0); __asm__("hlt"); break; // Page fault
+        case 0xE:  framebuffer_write(0,14, 'E', 0xC, 0); __asm__("hlt"); break; // Page faulWt
         case 0x10 ... 0x1F:
             framebuffer_write(0,15, 'X', 0xC, 0);
             __asm__("hlt");
@@ -159,7 +183,7 @@ void main_interrupt_handler(struct InterruptFrame frame){
 
         // Software Interrupt - Syscall
         case 0x30:
-            syscall(frame);
+            syscall_handler(frame);
             break;
 
         // Unknown Interrupt	
