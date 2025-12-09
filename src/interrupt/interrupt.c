@@ -38,11 +38,12 @@ void syscall(struct InterruptFrame frame) {
             get_keyboard_buffer((char*) frame.cpu.general.ebx);
             break;
             
-        case 5:  // SYS_PUTCHAR
-            putc(
-                *((char*) frame.cpu.general.ebx), 
-                frame.cpu.general.ecx
-            );
+        case 5:  
+            {
+                char c = (char) frame.cpu.general.ebx;  // Value, not pointer!
+                uint8_t color = (uint8_t) frame.cpu.general.ecx;
+                putc(c, color);
+            }
             break;
             
         case 6:  // SYS_PUTSTRING
