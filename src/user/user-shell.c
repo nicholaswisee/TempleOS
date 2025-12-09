@@ -614,16 +614,13 @@ void syscall_kill(uint32_t pid, int32_t *ret) {
 }
 
 void syscall_ps(struct ProcessInfo *buf, uint32_t max, int32_t *count) {
-    int32_t ret_val;
     __asm__ volatile(
         "int $0x30"
-        : "=a"(ret_val)
-        : "a"(10), "b"((uint32_t)buf), "c"(max)
+        : /* no outputs */
+        : "a"(10), "b"((uint32_t)buf), "c"(max), "d"((uint32_t)count)
         : "memory"
     );
-    *count = ret_val;
 }
-
 static void cmd_exec(char *filename) {
     while (*filename == ' ') filename++;
     if (filename[0] == '\0') {
@@ -642,31 +639,43 @@ static void cmd_exec(char *filename) {
 
     req.buffer_size = 0x100000; 
 
-    int32_t res = 0;
-    syscall_exec(&req, &res);
+    int32_t ret_val = 0;
+    syscall_exec(&req, &ret_val);
 
-    if (res == 0) {
+    if (ret_val > 0) {
         print_str("Process created with PID ", 0x0A);
+        print_int(ret_val, 0x0A);
         print_str("\n", 0x0A);
     } else {
         print_str("exec: failed to create process\n", 0x0C);
     }
 }
 static void cmd_ps(void) {
-    struct ProcessInfo procs[16]; // Max 16 for display
+    struct ProcessInfo procs[16]; 
     int32_t count = 0;
     
     syscall_ps(procs, 16, &count);
     
+    if (count == 0) {
+        print_str("No processes found (Critical Error)\n", 0x0C);
+        return;
+    }
+
     print_str("PID  | State | Name\n", 0x0F);
     print_str("-----|-------|----------------\n", 0x08);
     
+    // Loop strictly up to 'count'
     for (int i = 0; i < count; i++) {
         print_int(procs[i].pid, 0x0F);
-        print_str("    ", 0x0F);
+        if (procs[i].state == 0 && procs[i].pid == 0) {
+            continue;
+        }
+        print_int(procs[i].pid, 0x0F);
+        if (procs[i].pid < 10) print_str("    ", 0x0F);
+        else print_str("   ", 0x0F); 
         
-        // Simple state mapping
-        if (procs[i].state == 0) print_str("Inact ", 0x08);
+        // State
+        if (procs[i].state == 0) print_str("Inact ", 0x08); // Should not happen in PS list
         else if (procs[i].state == 1) print_str("Activ ", 0x0A);
         else if (procs[i].state == 2) print_str("Ready ", 0x0E);
         else print_str("Dead  ", 0x0C);
@@ -766,6 +775,7 @@ int main(void) {
     current_path[1] = '\0';
     
     print_str("Welcome to OS Shell\n", 0x0E);
+    print_str("Type 'help' for a list of commands\n", 0x0E);
     
     syscall_activate_keyboard();
     print_prompt();

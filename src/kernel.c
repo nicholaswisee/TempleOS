@@ -46,11 +46,11 @@ void kernel_setup(void) {
         (void*) 0x0,          // virtual address
         user_flag
     );
-    
+    // uint8_t* shell_buffer = (uint8_t*) 0x100000;
 
     // Write shell into memory
     struct EXT2DriverRequest request = {
-        .buf                   = (uint8_t*) 0,
+        .buf                   = (void*) 0x0,
         .name                  = "shell",
         .parent_inode          = 1,
         .buffer_size           = 0x2000,
@@ -60,21 +60,6 @@ void kernel_setup(void) {
 
     // int32_t ret = process_create_user_process(request);
 
-
-    // if (ret != 0) {
-    //     // Error handling
-    //     framebuffer_write(0, 20, 'E', 0x4F, 0);
-    //     framebuffer_write(1, 20, 'R', 0x4F, 0);
-    //     framebuffer_write(2, 20, 'R', 0x4F, 0);
-    //     // Print error code (simple hex)
-    //     char hex[] = "0123456789ABCDEF";
-    //     framebuffer_write(4, 20, hex[ret & 0xF], 0x4F, 0);
-        
-    //     while(true); // Hang here to inspect
-    // }else{
-    //     framebuffer_write(0, 20, 'O', 0x2F, 0);
-    //     framebuffer_write(1, 20, 'K', 0x2F, 0);
-    // }
 
     // test manual loading shell 
     // read(request);
@@ -90,7 +75,7 @@ void kernel_setup(void) {
     // kernel_execute_user_program((void*) 0x0);
 
     process_create_user_process(request); 
-    scheduler_init(); 
+    scheduler_init();     
     scheduler_switch_to_next_process(); 
 
     while (true);

@@ -975,9 +975,12 @@ uint32_t allocate_block(void) {
 
 int8_t read(struct EXT2DriverRequest request) {
     // Initial validation
-    // if (request.buffer_size == 0) {
+    // if (request.buf == 0) {
     //     return -1;
     // }
+    if (request.buffer_size == 0) {
+        return -1;
+    } 
 
     // Clear destination buffer
     memset(request.buf, 0, request.buffer_size);

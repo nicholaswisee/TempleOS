@@ -33,13 +33,13 @@ void activate_timer_interrupt(void) {
 void scheduler_init(void){
     activate_timer_interrupt(); 
 
-    for (int i = 0; i < PROCESS_COUNT_MAX; i++){
-        if (process_manager_state.active_process_count == 0){
-            return; // full -> return, don't init  
-        }else{
-            _process_list[i].metadata.state = Active;
-        }
-    }
+    // for (int i = 0; i < PROCESS_COUNT_MAX; i++){
+    //     if (process_manager_state.active_process_count == 0){
+    //         return; // full -> return, don't init  
+    //     }else{
+    //         _process_list[i].metadata.state = Active;
+    //     }
+    // }
 } 
 
 

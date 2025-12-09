@@ -18,10 +18,8 @@ static uint32_t ceil_div(uint32_t a, uint32_t b) {
 }
 
 uint32_t process_generate_new_pid(void) {
-    for (int i = 0; i < PROCESS_COUNT_MAX; ++i) {
-        if(_process_list[i].metadata.state == Inactive) return i;
-    }
-    return process_manager_state.last_pid++;
+    if (process_manager_state.last_pid == UINT32_MAX) process_manager_state.last_pid = 0;
+    return ++process_manager_state.last_pid;
 }
 
 int32_t process_list_get_inactive_index() {
@@ -51,6 +49,7 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
         goto exit_cleanup;
     }
 
+
     // Check whether memory is enough for the executable and additional frame for user stack
     uint32_t page_frame_count_needed = ceil_div(request.buffer_size + PAGE_FRAME_SIZE, PAGE_FRAME_SIZE);
     if (page_frame_count_needed == 0) page_frame_count_needed = 1;
@@ -61,8 +60,21 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
 
     // 1. Get Inactive PCB
     int32_t p_index = process_list_get_inactive_index();
+    if (p_index < 0) {
+        retcode = PROCESS_CREATE_FAIL_MAX_PROCESS_EXCEEDED;
+        goto exit_cleanup;
+    }
     struct ProcessControlBlock *new_pcb = &(_process_list[p_index]);
+    memset(new_pcb, 0, sizeof(*new_pcb));
+    new_pcb->metadata.state = Inactive; 
 
+        char kernel_name[PROCESS_NAME_LENGTH_MAX];
+    size_t name_copy_len = request.name_len;
+    if (name_copy_len >= sizeof(kernel_name)) name_copy_len = sizeof(kernel_name) - 1;
+    for (size_t i = 0; i < name_copy_len; ++i) {
+        kernel_name[i] = request.name[i];
+    }
+    kernel_name[name_copy_len] = '\0';
     // 2. Create New Page Directory
     struct PageDirectory *new_pd = paging_create_new_page_directory();
     if (new_pd == NULL) {
@@ -72,8 +84,9 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
     
     // 3. Initialize PCB
     new_pcb->context.page_directory_virtual_addr = new_pd;
-    new_pcb->metadata.pid = process_generate_new_pid();
-    new_pcb->metadata.state = PROCESS_STATE_READY;
+    new_pcb->metadata.pid = process_generate_new_pid();  
+    // new_pcb->metadata.state = PROCESS_STATE_READY;       
+    // process_manager_state.active_process_count++;
     struct PageDirectory *previous_pd = paging_get_current_page_directory_addr();
     paging_use_page_directory(new_pd);
 
@@ -86,44 +99,55 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
     struct EXT2DriverRequest read_req = request;
     read_req.buf = (void*)0; // Read directly into the new process's memory at 0x0
     read_req.buffer_size = request.buffer_size;
+    read_req.name = kernel_name;
+    read_req.name_len = (uint8_t)name_copy_len;
     
     int8_t res = read(read_req);
     
     if (res != 0) {
-        retcode = 1; // Read failed
-        new_pcb->metadata.state = PROCESS_STATE_FINISHED; // watch out for this shit
-    } else {
-        process_manager_state.active_process_count++;
-        // Set entry point (program loaded at virtual 0)
-        new_pcb->context.eip = 0x00000000;
+        new_pcb->metadata.state = Inactive;
+        process_manager_state.active_process_count--;
+        retcode = -1;
+        paging_use_page_directory(previous_pd);
+        goto exit_cleanup;
+    } 
 
-        // Set EFLAGS with interrupts enabled
-        new_pcb->context.eflags = 0x00000202;
+    // Set entry point (program loaded at virtual 0)
+    new_pcb->context.eip = 0x00000000;
 
-        // Page directory already stored earlier:
-        // new_pcb->context.page_directory_virtual_addr = new_pd;
+    // Set EFLAGS with interrupts enabled
+    new_pcb->context.eflags = 0x00000202;
 
-        // Initialize general registers to 0
-        new_pcb->context.cpu.general.eax = 0;
-        new_pcb->context.cpu.general.ebx = 0;
-        new_pcb->context.cpu.general.ecx = 0;
-        new_pcb->context.cpu.general.edx = 0;
-        new_pcb->context.cpu.index.edi = 0;
-        new_pcb->context.cpu.index.esi = 0;
-        new_pcb->context.cpu.stack.ebp = 0;
+    // Page directory already stored earlier:
+    // new_pcb->context.page_directory_virtual_addr = new_pd;
 
-        // Set user stack pointer to top of allocated user region
-        // (frames allocated starting at virtual 0)
-        uint32_t user_region_size = page_frame_count_needed * PAGE_FRAME_SIZE;
-        new_pcb->context.cpu.stack.esp = user_region_size - 4;
+    // Initialize general registers to 0
+    new_pcb->context.cpu.general.eax = 0;
+    new_pcb->context.cpu.general.ebx = 0;
+    new_pcb->context.cpu.general.ecx = 0;
+    new_pcb->context.cpu.general.edx = 0;
+    new_pcb->context.cpu.index.edi = 0;
+    new_pcb->context.cpu.index.esi = 0;
+    new_pcb->context.cpu.stack.ebp = 0;
 
-        // Set user data segment selectors (user DPL=3)
-        // Match what process_context_switch expects (0x23 for data)
-        new_pcb->context.cpu.segment.ds = 0x23;
-        new_pcb->context.cpu.segment.es = 0x23;
-        new_pcb->context.cpu.segment.fs = 0x23;
-        new_pcb->context.cpu.segment.gs = 0x23;
-    }
+    // Set user stack pointer to top of allocated user region
+    // (frames allocated starting at virtual 0)
+    uint32_t user_region_size = page_frame_count_needed * PAGE_FRAME_SIZE;
+    new_pcb->context.cpu.stack.esp = user_region_size - 4;
+
+    // Set user data segment selectors (user DPL=3)
+    // Match what process_context_switch expects (0x23 for data)
+    new_pcb->context.cpu.segment.ds = 0x23;
+    new_pcb->context.cpu.segment.es = 0x23;
+    new_pcb->context.cpu.segment.fs = 0x23;
+    new_pcb->context.cpu.segment.gs = 0x23;
+    // print all name 
+    for (int i = 0; i < 8 && i < (int)name_copy_len; i++) new_pcb->metadata.process_name[i] = kernel_name[i];
+    if (name_copy_len < 8) new_pcb->metadata.process_name[name_copy_len] = '\0';
+
+    new_pcb->metadata.state = Waiting; 
+    process_manager_state.active_process_count++;
+    retcode = new_pcb->metadata.pid;
 
     // 7. Restore Kernel PD
     paging_use_page_directory(previous_pd);
@@ -145,7 +169,6 @@ void process_terminate_current(int status) {
     if (process_manager_state.active_process_count > 0)
         process_manager_state.active_process_count--;
 
-    // cleanup resources here if you have synchronous cleanup (optional)
     // process_cleanup_resources(pcb);
 
     // switch to next process (this is expected to be noreturn)
@@ -183,23 +206,25 @@ int32_t process_get_process_list(struct ProcessInfo *buf, uint32_t max_entries) 
     if (!buf || max_entries == 0) return 0;
     uint32_t written = 0;
     for (int i = 0; i < PROCESS_COUNT_MAX && written < max_entries; ++i) {
-        struct ProcessControlBlock *pcb = &_process_list[i];
-        // Only report valid entries (Active / Ready / Finished)
-        if (pcb->metadata.state == 3) continue;
+        if (_process_list[i].metadata.state != Inactive){
+            struct ProcessControlBlock *pcb = &_process_list[i];
+            if (pcb->metadata.state == Inactive) continue;
 
-        buf[written].pid = pcb->metadata.pid;
-        buf[written].state = pcb->metadata.state;
-        if (pcb->metadata.process_name && pcb->metadata.process_name[0] != '\0') {
-            // safe copy up to 31 chars
-            size_t j;
-            for (j = 0; j < 31 && pcb->metadata.process_name[j]; ++j) {
-                buf[written].process_name[j] = pcb->metadata.process_name[j];
+            buf[written].pid = pcb->metadata.pid;
+            buf[written].state = pcb->metadata.state;
+            if (pcb->metadata.process_name && pcb->metadata.process_name[0] != '\0') {
+                // safe copy up to 31 chars
+                size_t j;
+                for (j = 0; j < 31 && pcb->metadata.process_name[j]; ++j) {
+                    buf[written].process_name[j] = pcb->metadata.process_name[j];
+                }
+                buf[written].process_name[j] = '\0';
+            } else {
+                buf[written].process_name[0] = '\0';
             }
-            buf[written].process_name[j] = '\0';
-        } else {
-            buf[written].process_name[0] = '\0';
+            ++written;
+
         }
-        ++written;
     }
     return written;
 }

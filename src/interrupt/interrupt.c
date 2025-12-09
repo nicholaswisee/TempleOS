@@ -5,6 +5,8 @@
 #include "../header/driver/keyboard.h"
 #include "../header/filesystem/ext2.h"
 #include "header/process/process.h"
+#include "header/driver/cmos.h"
+#include "header/process/scheduler.h"
 
 
 void syscall_handler(struct InterruptFrame frame) {
@@ -58,15 +60,20 @@ void syscall_handler(struct InterruptFrame frame) {
         case 7:  // SYS_ACTIVATE_KB
             keyboard_state_activate();
             break;
-            
-        case 11: // SYS_GET_DIR_ENTRY - get directory entry info
+
+        case 8:  // SYS_EXEC 
         {
-            struct EXT2DriverRequest* req = (struct EXT2DriverRequest*) frame.cpu.general.ebx;
-            int8_t* result = (int8_t*) frame.cpu.general.ecx;
-            *result = get_dir_entry(req);
+            struct EXT2DriverRequest *req = (struct EXT2DriverRequest*)frame.cpu.general.ebx;
+            int32_t *ret_ptr = (int32_t*)frame.cpu.general.ecx;
+            
+            int32_t result = process_create_user_process(*req);
+            
+            *ret_ptr = result; 
             break;
         }
-        case 21: 
+            
+
+        case 9: 
         {
             uint32_t pid = (uint32_t) frame.cpu.general.ebx;
             int32_t *out = (int32_t*) frame.cpu.general.ecx;
@@ -74,13 +81,25 @@ void syscall_handler(struct InterruptFrame frame) {
             if (out) *out = r;
             break;
         }
-        case 22 :
+        case 10 :
         {
-            struct ProcessInfo *buf = (struct ProcessInfo*) frame.cpu.general.ebx;
-            uint32_t max_entries = frame.cpu.general.ecx;
-            int32_t *out_count = (int32_t*) frame.cpu.general.edx;
-            int32_t got = process_get_process_list(buf, max_entries);
-            if (out_count) *out_count = got;
+            // b = buf, c = max, d = out_count_ptr
+            struct ProcessInfo *buf = (struct ProcessInfo *)frame.cpu.general.ebx;
+            uint32_t max = (uint32_t)frame.cpu.general.ecx;
+            int32_t *out_count = (int32_t *)frame.cpu.general.edx;
+
+            int32_t cnt = process_get_process_list(buf, max);
+
+            if (out_count) {
+                *out_count = cnt;
+            }
+            break;
+        }
+        case 11: // SYS_GET_DIR_ENTRY - get directory entry info
+        {
+            struct EXT2DriverRequest* req = (struct EXT2DriverRequest*) frame.cpu.general.ebx;
+            int8_t* result = (int8_t*) frame.cpu.general.ecx;
+            *result = get_dir_entry(req);
             break;
         }
         case 60: // SYS_EXIT
@@ -88,6 +107,19 @@ void syscall_handler(struct InterruptFrame frame) {
             int status = (int)frame.cpu.general.ebx; 
             process_terminate_current(status); 
             break; 
+        }
+        case 64: // SYS_GET_TIME
+        {
+            struct CMOSTime* time = (struct CMOSTime*) frame.cpu.general.ebx;
+            cmos_get_time(time);
+            break;
+        }
+        case 69: // SYS_SHOW_CLOCK
+        {
+            char c = (char) frame.cpu.general.ebx;
+            uint8_t pos = (uint8_t) frame.cpu.general.ecx;
+            framebuffer_write(0, pos, c, 0x0F, 0);
+            break;
         }
     }
 }
@@ -170,6 +202,8 @@ void main_interrupt_handler(struct InterruptFrame frame){
         
         case 0x20:  // IRQ_TIMER
             pic_ack(IRQ_TIMER);
+            framebuffer_write(0, 2, 'T', 0x0E, 0);
+            scheduler_switch_to_next_process();
             break;
 
         case 0x21:  // IRQ_KEYBOARD
