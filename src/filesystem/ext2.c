@@ -260,8 +260,55 @@ void initialize_filesystem_ext2(void){
 char *get_entry_name(void *entry) {
     return (char *)entry + sizeof(struct EXT2DirectoryEntry);
 }
+
+char* get_entry_name_ptr(struct EXT2DirectoryEntry *entry) {
+    return (char*)((uint8_t*)entry + sizeof(struct EXT2DirectoryEntry));
+}
+
 struct EXT2DirectoryEntry *get_directory_entry(void *ptr, uint32_t offset){
     return (struct EXT2DirectoryEntry *)((uint8_t *)ptr + offset);
+}
+
+int8_t get_dir_entry(struct EXT2DriverRequest *req) {
+    // Read the parent inode
+    struct EXT2Inode parent_inode;
+    read_inode(req->parent_inode, &parent_inode);
+    
+    // Check parent is a directory
+    if (!(parent_inode.i_mode & EXT2_S_IFDIR)) {
+        return -1;
+    }
+    
+    // Read parent directory's data block
+    uint8_t block[BLOCK_SIZE];
+    if (parent_inode.i_block[0] == 0) {
+        return -1;
+    }
+    
+    read_blocks(block, parent_inode.i_block[0], 1);
+    
+    // Search for the entry
+    uint32_t offset = 0;
+    while (offset < BLOCK_SIZE) {
+        struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)(block + offset);
+        
+        if (entry->rec_len == 0) break;
+        
+        if (entry->inode != 0 && entry->name_len == req->name_len) {
+            char *name = (char *)((uint8_t *)entry + sizeof(struct EXT2DirectoryEntry));
+            
+            if (memcmp(name, req->name, req->name_len) == 0) {
+                // Found it - copy entry to buffer
+                if (req->buf != NULL && req->buffer_size >= sizeof(struct EXT2DirectoryEntry)) {
+                    memcpy(req->buf, entry, sizeof(struct EXT2DirectoryEntry));
+                }
+                return 0;
+            }
+        }
+        offset += entry->rec_len;
+    }
+    
+    return -1; // Not found
 }
 
 struct EXT2DirectoryEntry *get_next_directory_entry(struct EXT2DirectoryEntry *entry){
@@ -379,7 +426,15 @@ void init_directory_table(struct EXT2Inode *node, uint32_t inode, uint32_t paren
 
 }
 /*  =================== CRUD FUCTIONS (hell on Earth) ============== */
+int8_t read_directory_count(struct EXT2DriverRequest *request);
+
 int8_t read_directory(struct EXT2DriverRequest *request) {
+    // Special case for listing current directory contents (ls)
+    // If name is "." and is_directory is true, we want to read the contents of parent_inode
+    if (request->name_len == 1 && request->name[0] == '.') {
+        return read_directory_count(request);
+    }
+
     if (!request || !request->name || request->name_len == 0) {
         return -1;
     }
@@ -513,7 +568,7 @@ int8_t read_directory_count(struct EXT2DriverRequest *request) {
     // For brevity, I'll show just the pattern - apply this to blocks 12, 13, 14 too
     
     // Return based on real entries (excluding . and ..)
-    return real_entries > 0 ? 0 : 1; // 0 = has files, 1 = empty (only . and ..)
+    return 0; // Success (even if empty)
 }
 
 
@@ -613,7 +668,7 @@ int8_t read_directory_count(struct EXT2DriverRequest *request) {
 //         }
 //     }
 
-//         // NEXT, if not found on direct, check on single indirect; 
+//         // NEXT, if not found on direct, check single indirect; 
 //         // this shit is basically the same as the other read functions oh my god bruh 
 //         // AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 //         /**
@@ -807,7 +862,6 @@ int8_t read_directory_count(struct EXT2DriverRequest *request) {
 //                 bytes_copied += bytes_this_block;
 //                 bytes_to_read -= bytes_this_block;
 //             }
-//             if (bytes_to_read == 0) break;
 //         }
 //     }
 
@@ -1319,7 +1373,7 @@ int8_t write(struct EXT2DriverRequest *request) {
     struct EXT2Inode new_inode;
     memset(&new_inode, 0, sizeof(new_inode));
 
-    if (request->buffer_size > 0) {
+    if (!request->is_directory) {
         new_inode.i_mode = EXT2_S_IFREG;
         new_inode.i_size = request->buffer_size;
         // Hitung jumlah blok yang dibutuhkan (ceil)

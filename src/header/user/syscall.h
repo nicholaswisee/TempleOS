@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define ROOT_INODE 2
+#define ROOT_INODE 1
 #define MAX_LINE_LENGTH 256
 #define DISK_SIZE 4096
 

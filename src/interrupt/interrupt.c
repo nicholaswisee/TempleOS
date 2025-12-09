@@ -5,34 +5,65 @@
 #include "../header/driver/keyboard.h"
 #include "../header/filesystem/ext2.h"
 
+
 void syscall(struct InterruptFrame frame) {
     framebuffer_write(24, 79, '0' + frame.cpu.general.eax, 0x0E, 0);
  
     switch (frame.cpu.general.eax) {
-        case 0:
+        case 0:  // SYS_READ - read file
             *((int8_t*) frame.cpu.general.ecx) = read(
                 *(struct EXT2DriverRequest*) frame.cpu.general.ebx
             );
             break;
-        case 4:
+            
+        case 1:  // SYS_READ_DIR - read directory
+            *((int8_t*) frame.cpu.general.ecx) = read_directory(
+                (struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+            
+        case 2:  // SYS_WRITE - write file or create directory
+            *((int8_t*) frame.cpu.general.ecx) = write(
+                (struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+            
+        case 3:  // SYS_DELETE - delete file or directory
+            *((int8_t*) frame.cpu.general.ecx) = delete(
+                *(struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+            
+        case 4:  // SYS_GET_KEYBOARD
             get_keyboard_buffer((char*) frame.cpu.general.ebx);
             break;
-        case 5: 
+            
+        case 5:  // SYS_PUTCHAR
             putc(
                 *((char*) frame.cpu.general.ebx), 
                 frame.cpu.general.ecx
             );
             break;
-        case 6:
+            
+        case 6:  // SYS_PUTSTRING
             puts(
                 (char*) frame.cpu.general.ebx, 
                 frame.cpu.general.ecx, 
                 frame.cpu.general.edx
-            ); // Assuming puts() exist in kernel
+            );
             break;
-        case 7: 
+            
+        case 7:  // SYS_ACTIVATE_KB
             keyboard_state_activate();
             break;
+            
+        case 11: // SYS_GET_DIR_ENTRY - get directory entry info
+        {
+            struct EXT2DriverRequest* req = (struct EXT2DriverRequest*) frame.cpu.general.ebx;
+            int8_t* result = (int8_t*) frame.cpu.general.ecx;
+            *result = get_dir_entry(req);
+            break;
+        }
     }
 }
 

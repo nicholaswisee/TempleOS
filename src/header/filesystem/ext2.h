@@ -232,6 +232,8 @@ struct EXT2DirectoryEntry
  */
 char *get_entry_name(void *entry);
 
+char* get_entry_name_ptr(struct EXT2DirectoryEntry *entry);
+
 /**
  * get the directory entry from the buffer
  * @param ptr the buffer that contains the directory table
@@ -239,6 +241,8 @@ char *get_entry_name(void *entry);
  * @return the directory entry
  */
 struct EXT2DirectoryEntry *get_directory_entry(void *ptr, uint32_t offset);
+
+int8_t get_dir_entry(struct EXT2DriverRequest *req);
 
 /**
  * get the next directory entry from the current entry
