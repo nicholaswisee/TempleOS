@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 // #include "header/user/syscall.h"
+#include "header/filesystem/ext2.h"
 
 // Syscall numbers - must match kernel's interrupt.c
 #define SYS_READ          0
@@ -18,22 +19,22 @@
 #define EXT2_FT_REG_FILE 1
 #define EXT2_FT_DIR      2
 
-struct EXT2DirectoryEntry {
-    uint32_t inode;
-    uint16_t rec_len;
-    uint8_t  name_len;
-    uint8_t  file_type;
-    char     name[];
-} __attribute__((packed));
+// struct EXT2DirectoryEntry {
+//     uint32_t inode;
+//     uint16_t rec_len;
+//     uint8_t  name_len;
+//     uint8_t  file_type;
+//     char     name[];
+// } __attribute__((packed));
 
-struct EXT2DriverRequest {
-    void     *buf;
-    char     *name;
-    uint8_t   name_len;
-    uint32_t  parent_inode;
-    uint32_t  buffer_size;
-    bool      is_directory;
-} __attribute__((packed));
+// struct EXT2DriverRequest {
+//     void     *buf;
+//     char     *name;
+//     uint8_t   name_len;
+//     uint32_t  parent_inode;
+//     uint32_t  buffer_size;
+//     bool      is_directory;
+// } __attribute__((packed));
 
 // Shell state
 static char cmd_buffer[256];
@@ -52,20 +53,20 @@ static void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
     );
 }
 
-// ==================== String Utilities ====================
+// ==================== String Utilities BECAUSE OF LINKING HELL ====================
 
-static int strlen(const char *s) {
+static int strlenn(const char *s) {
     int len = 0;
     while (s[len]) len++;
     return len;
 }
 
-static void strcpy(char *dest, const char *src) {
+static void strcpyy(char *dest, const char *src) {
     while (*src) *dest++ = *src++;
     *dest = '\0';
 }
 
-static char* strrchr(const char *s, int c) {
+static char* strrchrr(const char *s, int c) {
     const char *last = 0;
     while (*s) {
         if (*s == c) last = s;
@@ -74,7 +75,7 @@ static char* strrchr(const char *s, int c) {
     return (char *)last;
 }
 
-static int str_eq(const char *s1, const char *s2) {
+static int str_eqq(const char *s1, const char *s2) {
     while (*s1 && *s2) {
         if (*s1 != *s2) return 0;
         s1++; s2++;
@@ -82,7 +83,7 @@ static int str_eq(const char *s1, const char *s2) {
     return *s1 == *s2;
 }
 
-static int str_startswith(const char *str, const char *prefix) {
+static int str_startswithh(const char *str, const char *prefix) {
     while (*prefix) {
         if (*str != *prefix) return 0;
         str++; prefix++;
@@ -99,7 +100,7 @@ static void print_char(char c, uint8_t color) {
 
 static void print_str(const char *str, uint8_t color) {
     // SYS_PUTSTRING: ebx = string ptr, ecx = length, edx = color
-    syscall(SYS_PUTSTRING, (uint32_t)str, (uint32_t)strlen(str), (uint32_t)color);
+    syscall(SYS_PUTSTRING, (uint32_t)str, (uint32_t)strlenn(str), (uint32_t)color);
 }
 
 static void print_int(int num, uint8_t color) {
@@ -191,7 +192,7 @@ static void cmd_ls(void) {
         }
         name[entry->name_len] = '\0';
         
-        if (!str_eq(name, ".") && !str_eq(name, "..")) {
+        if (!str_eqq(name, ".") && !str_eqq(name, "..")) {
             uint8_t color = (entry->file_type == EXT2_FT_DIR) ? 0x0B : 0x0F;
             print_str(name, color);
             if (entry->file_type == EXT2_FT_DIR) {
@@ -227,7 +228,7 @@ static void cmd_mkdir(char *dirname) {
     struct EXT2DriverRequest req = {
         .buf = buffer, 
         .name = dirname, 
-        .name_len = strlen(dirname),
+        .name_len = strlenn(dirname),
         .parent_inode =  current_dir_inode,
         .buffer_size = sizeof(buffer), 
         .is_directory = true
@@ -248,7 +249,7 @@ static void cmd_cd(char *dirname) {
     while (*dirname == ' ') dirname++;
     
     // cd with no args or "/" goes to root
-    if (dirname[0] == '\0' || str_eq(dirname, "/")) {
+    if (dirname[0] == '\0' || str_eqq(dirname, "/")) {
         current_dir_inode = ROOT_INODE;
         current_path[0] = '/';
         current_path[1] = '\0';
@@ -256,7 +257,7 @@ static void cmd_cd(char *dirname) {
     }
     
     // Handle ".."
-    if (str_eq(dirname, "..")) {
+    if (str_eqq(dirname, "..")) {
         if (current_dir_inode == ROOT_INODE) {
             return;  // Already at root
         }
@@ -283,7 +284,7 @@ static void cmd_cd(char *dirname) {
         current_dir_inode = entry_info.inode;
         
         // Update path
-        char *last_slash = strrchr(current_path, '/');
+        char *last_slash = strrchrr(current_path, '/');
         if (last_slash != current_path) {
             *last_slash = '\0';
         } else {
@@ -293,7 +294,7 @@ static void cmd_cd(char *dirname) {
     }
     
     // Handle "."
-    if (str_eq(dirname, ".")) {
+    if (str_eqq(dirname, ".")) {
         return;  // Stay in current directory
     }
     
@@ -304,7 +305,7 @@ static void cmd_cd(char *dirname) {
         .buffer_size = sizeof(entry_info),
         .parent_inode = current_dir_inode,
         .name = dirname,
-        .name_len = strlen(dirname),
+        .name_len = strlenn(dirname),
         .is_directory = true
     };
     
@@ -334,11 +335,11 @@ static void cmd_cd(char *dirname) {
     current_dir_inode = entry_info.inode;
     
     // Update path
-    int pathlen = strlen(current_path);
+    int pathlen = strlenn(current_path);
     if (current_path[pathlen - 1] != '/') {
         current_path[pathlen++] = '/';
     }
-    strcpy(current_path + pathlen, dirname);
+    strcpyy(current_path + pathlen, dirname);
 }
 
 static void cmd_cat(char *filename) {
@@ -356,7 +357,7 @@ static void cmd_cat(char *filename) {
         .buffer_size = sizeof(buffer),
         .parent_inode = current_dir_inode,
         .name = filename,
-        .name_len = strlen(filename),
+        .name_len = strlenn(filename),
         .is_directory = false
     };
     
@@ -381,10 +382,10 @@ static void cmd_touch(char *filename) {
     char *content = "NICHOLAS WISE GAYYY WKKWKWKWKWK";
     struct EXT2DriverRequest req = {
         .buf = content,
-        .buffer_size = strlen(content),
+        .buffer_size = strlenn(content),
         .parent_inode = current_dir_inode,
         .name = filename,
-        .name_len = strlen(filename),
+        .name_len = strlenn(filename),
         .is_directory = false
     };
     
@@ -410,7 +411,7 @@ static void cmd_rm(char *filename) {
         .buffer_size = 0,
         .parent_inode = current_dir_inode,
         .name = filename,
-        .name_len = strlen(filename),
+        .name_len = strlenn(filename),
         .is_directory = false
     };
     
@@ -450,7 +451,7 @@ static void cmd_cp(char *args) {
         .buffer_size = sizeof(buffer),
         .parent_inode = current_dir_inode,
         .name = src,
-        .name_len = strlen(src),
+        .name_len = strlenn(src),
         .is_directory = false
     };
     
@@ -462,14 +463,14 @@ static void cmd_cp(char *args) {
         return;
     }
     
-    uint32_t data_len = strlen((char*)buffer);
+    uint32_t data_len = strlenn((char*)buffer);
     
     struct EXT2DriverRequest write_req = {
         .buf = buffer,
         .buffer_size = data_len,
         .parent_inode = current_dir_inode,
         .name = dest,
-        .name_len = strlen(dest),
+        .name_len = strlenn(dest),
         .is_directory = false
     };
     
@@ -484,7 +485,7 @@ static void cmd_cp(char *args) {
 
 static void cmd_mv(char *args) {
     char args_copy[256];
-    strcpy(args_copy, args);
+    strcpyy(args_copy, args);
     
     char *s = args_copy;
     while (*s == ' ') s++;
@@ -510,7 +511,7 @@ static void cmd_mv(char *args) {
         .buffer_size = sizeof(buffer),
         .parent_inode = current_dir_inode,
         .name = s,
-        .name_len = strlen(s),
+        .name_len = strlenn(s),
         .is_directory = false
     };
     
@@ -522,13 +523,13 @@ static void cmd_mv(char *args) {
         return;
     }
     
-    uint32_t len = strlen((char*)buffer);
+    uint32_t len = strlenn((char*)buffer);
     struct EXT2DriverRequest write_req = {
         .buf = buffer,
         .buffer_size = len,
         .parent_inode = current_dir_inode,
         .name = d,
-        .name_len = strlen(d),
+        .name_len = strlenn(d),
         .is_directory = false
     };
     
@@ -544,7 +545,7 @@ static void cmd_mv(char *args) {
         .buffer_size = 0,
         .parent_inode = current_dir_inode,
         .name = s,
-        .name_len = strlen(s),
+        .name_len = strlenn(s),
         .is_directory = false
     };
     
@@ -584,25 +585,25 @@ void find_recursive(uint32_t inode, char *path, char *target) {
         for (i = 0; i < entry->name_len && i < 255; i++) name[i] = entry->name[i];
         name[i] = '\0';
         
-        if (!str_eq(name, ".") && !str_eq(name, "..")) {
-            if (str_eq(name, target)) {
+        if (!str_eqq(name, ".") && !str_eqq(name, "..")) {
+            if (str_eqq(name, target)) {
                 print_str("Found: ", 0x0A);
                 print_str(path, 0x0A);
-                if (path[strlen(path)-1] != '/') print_str("/", 0x0A);
+                if (path[strlenn(path)-1] != '/') print_str("/", 0x0A);
                 print_str(name, 0x0A);
                 print_str("\n", 0x0A);
             }
             
             if (entry->file_type == EXT2_FT_DIR) {
                 char new_path[256];
-                strcpy(new_path, path);
-                int len = strlen(new_path);
+                strcpyy(new_path, path);
+                int len = strlenn(new_path);
                 if (new_path[len-1] != '/') {
                     new_path[len] = '/';
                     new_path[len+1] = '\0';
                     len++;
                 }
-                strcpy(new_path + len, name);
+                strcpyy(new_path + len, name);
                 
                 find_recursive(entry->inode, new_path, target);
             }
@@ -635,36 +636,36 @@ static void process_command(char *cmd) {
     
     if (cmd[0] == '\0') {
         return;
-    } else if (str_eq(cmd, "help")) {
+    } else if (str_eqq(cmd, "help")) {
         cmd_help();
-    } else if (str_eq(cmd, "clear")) {
+    } else if (str_eqq(cmd, "clear")) {
         clear_screen();
-    } else if (str_eq(cmd, "ls")) {
+    } else if (str_eqq(cmd, "ls")) {
         cmd_ls();
-    } else if (str_startswith(cmd, "mkdir ")) {
+    } else if (str_startswithh(cmd, "mkdir ")) {
         cmd_mkdir(cmd + 6);
-    } else if (str_eq(cmd, "mkdir")) {
+    } else if (str_eqq(cmd, "mkdir")) {
         print_str("mkdir: missing directory name\n", 0x0C);
-    } else if (str_startswith(cmd, "cd ")) {
+    } else if (str_startswithh(cmd, "cd ")) {
         cmd_cd(cmd + 3);
-    } else if (str_eq(cmd, "cd")) {
+    } else if (str_eqq(cmd, "cd")) {
         cmd_cd("/");
-    } else if (str_startswith(cmd, "cat ")) {
+    } else if (str_startswithh(cmd, "cat ")) {
         cmd_cat(cmd + 4);
-    } else if (str_startswith(cmd, "cp ")) {
+    } else if (str_startswithh(cmd, "cp ")) {
         cmd_cp(cmd + 3);
-    } else if (str_startswith(cmd, "rm ")) {
+    } else if (str_startswithh(cmd, "rm ")) {
         cmd_rm(cmd + 3);
-    } else if (str_startswith(cmd, "mv ")) {
+    } else if (str_startswithh(cmd, "mv ")) {
         cmd_mv(cmd + 3);
-    } else if (str_startswith(cmd, "find ")) {
+    } else if (str_startswithh(cmd, "find ")) {
         cmd_find(cmd + 5);
-    } else if (str_startswith(cmd, "echo ")) {
+    } else if (str_startswithh(cmd, "echo ")) {
         print_str(cmd + 5, 0x0F);
         print_str("\n", 0x0F);
-    } else if (str_eq(cmd, "echo")) {
+    } else if (str_eqq(cmd, "echo")) {
         print_str("\n", 0x0F);
-    } else if (str_startswith(cmd, "touch ")) {
+    } else if (str_startswithh(cmd, "touch ")) {
         cmd_touch(cmd + 6);
     } else {
         print_str("Unknown command: ", 0x0C);
