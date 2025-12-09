@@ -180,12 +180,16 @@ struct PageDirectory* paging_create_new_page_directory(void) {
     }
 
     // Set up kernel higher half mapping (0xC0000000 = index 0x300)
-    page_directory_list[i].table[0x300] = (struct PageDirectoryEntry) {
-        .present_bit       = 1,
-        .write_bit         = 1,
-        .use_pagesize_4_mb = 1,
-        .lower_address     = 0,
-    };
+    // page_directory_list[i].table[0x300] = (struct PageDirectoryEntry) {
+    //     .present_bit       = 1,
+    //     .write_bit         = 1,
+    //     .use_pagesize_4_mb = 1,
+    //     .lower_address     = 0,
+    // };
+    struct PageDirectory *current_pd = paging_get_current_page_directory_addr();
+    for (int j = 0x300; j < 1024; j++) {
+        page_directory_list[i].table[j] = current_pd->table[j];
+    }
 
     return &page_directory_list[i];
 }
@@ -224,6 +228,8 @@ struct PageDirectory* paging_get_current_page_directory_addr(void) {
 }
 
 void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr) {
+
+    if (page_dir_virtual_addr == NULL) return;
     uint32_t physical_addr_page_dir = (uint32_t) page_dir_virtual_addr;
     
     // Convert virtual address to physical if in kernel space

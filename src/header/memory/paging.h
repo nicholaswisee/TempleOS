@@ -153,4 +153,7 @@ struct PageDirectory* paging_create_new_page_directory(void);
 
 bool paging_free_page_directory(struct PageDirectory *page_dir);
 
+void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr);
+
+struct PageDirectory* paging_get_current_page_directory_addr(void);
 #endif
