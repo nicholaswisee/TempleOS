@@ -68,6 +68,12 @@ static void cmd_clear(void);
 static void cmd_ls(void);
 static void cmd_mkdir(char *dirname);
 static void cmd_cd(char *dirname);
+static void cmd_cat(char *filename);
+static void cmd_cp(char *args);
+static void cmd_rm(char *filename);
+static void cmd_mv(char *args);
+static void cmd_find(char *args);
+static void cmd_touch(char *filename);
 
 int main(void) {
     video = (volatile uint16_t *)0xB8000;
@@ -233,6 +239,11 @@ static void cmd_help(void) {
     print_str("  ls          - List directory contents\n", 0x0B);
     print_str("  mkdir <dir> - Create directory\n", 0x0B);
     print_str("  cd <dir>    - Change directory\n", 0x0B);
+    print_str("  cat <file>  - Print file content\n", 0x0B);
+    print_str("  cp <s, d>   - Copy file src to dest\n", 0x0B);
+    print_str("  rm <file>   - Remove file\n", 0x0B);
+    print_str("  mv <s, d>   - Move/Rename file\n", 0x0B);
+    print_str("  find <name> - Find file recursively\n", 0x0B);
     print_str("  echo <msg>  - Print message\n", 0x0B);
 }
 
@@ -464,6 +475,301 @@ static void cmd_cd(char *dirname) {
     strcpy(current_path + pathlen, dirname);
 }
 
+static void cmd_cat(char *filename) {
+    while (*filename == ' ') filename++;
+    if (filename[0] == '\0') {
+        print_str("cat: missing filename\n", 0x0C);
+        return;
+    }
+
+    uint8_t buffer[2048];
+    // Zero out buffer
+    for(int i=0; i<2048; i++) buffer[i] = 0;
+
+    struct EXT2DriverRequest req = {
+        .buf = buffer,
+        .buffer_size = sizeof(buffer),
+        .parent_inode = current_dir_inode,
+        .name = filename,
+        .name_len = strlen(filename),
+        .is_directory = false
+    };
+    
+    int8_t result = 0;
+    syscall(SYS_READ, (uint32_t)&req, (uint32_t)&result, 0);
+    
+    if (result == 0) {
+        print_str((char *)buffer, 0x0F);
+        print_str("\n", 0x0F);
+    } else if (result == 1) {
+        print_str("cat: is a directory\n", 0x0C);
+    } else if (result == 2) {
+        print_str("cat: file not found\n", 0x0C);
+    } else {
+        print_str("cat: error reading file\n", 0x0C);
+    }
+}
+
+static void cmd_rm(char *filename) {
+    while (*filename == ' ') filename++;
+    if (filename[0] == '\0') {
+        print_str("rm: missing filename\n", 0x0C);
+        return;
+    }
+
+    struct EXT2DriverRequest req = {
+        .parent_inode = current_dir_inode,
+        .name = filename,
+        .name_len = strlen(filename),
+        .is_directory = false
+    };
+    
+    int8_t result = 0;
+    syscall(SYS_DELETE, (uint32_t)&req, (uint32_t)&result, 0);
+    
+    if (result == 0) {
+        print_str("File removed\n", 0x0A);
+    } else if (result == 1) {
+        print_str("rm: file not found\n", 0x0C);
+    } else if (result == 2) {
+        print_str("rm: directory not empty\n", 0x0C);
+    } else {
+        print_str("rm: failed to remove file\n", 0x0C);
+    }
+}
+
+static void cmd_cp(char *args) {
+    while (*args == ' ') args++;
+    char *src = args;
+    char *dest = args;
+    
+    // Find space separator
+    while (*dest && *dest != ' ') dest++;
+    
+    if (*dest == '\0') {
+        print_str("cp: missing destination\n", 0x0C);
+        return;
+    }
+    
+    *dest = '\0';
+    dest++;
+    while (*dest == ' ') dest++;
+    
+    if (*dest == '\0') {
+        print_str("cp: missing destination\n", 0x0C);
+        return;
+    }
+
+    // 1. Read source
+    uint8_t buffer[2048];
+    for(int i=0; i<2048; i++) buffer[i] = 0;
+
+    struct EXT2DriverRequest read_req = {
+        .buf = buffer,
+        .buffer_size = sizeof(buffer),
+        .parent_inode = current_dir_inode,
+        .name = src,
+        .name_len = strlen(src),
+        .is_directory = false
+    };
+    int8_t res = 0;
+    syscall(SYS_READ, (uint32_t)&read_req, (uint32_t)&res, 0);
+    
+    if (res != 0) {
+        print_str("cp: cannot read source file\n", 0x0C);
+        return;
+    }
+    
+    uint32_t data_len = strlen((char*)buffer); 
+    if (data_len == 0 && buffer[0] != 0) data_len = sizeof(buffer);
+    
+    // 2. Write destination
+    struct EXT2DriverRequest write_req = {
+        .buf = buffer,
+        .buffer_size = data_len,
+        .parent_inode = current_dir_inode,
+        .name = dest,
+        .name_len = strlen(dest),
+        .is_directory = false
+    };
+    
+    syscall(SYS_WRITE, (uint32_t)&write_req, (uint32_t)&res, 0);
+    
+    if (res == 0) {
+        print_str("File copied\n", 0x0A);
+    } else if (res == 1) {
+        print_str("cp: destination already exists\n", 0x0C);
+    } else {
+        print_str("cp: write failed\n", 0x0C);
+    }
+}
+
+static void cmd_mv(char *args) {
+    char args_copy[256];
+    strcpy(args_copy, args);
+    
+    // Parse to check args validity
+    char *s = args_copy;
+    while (*s == ' ') s++;
+    char *d = s;
+    while (*d && *d != ' ') d++;
+    if (*d == '\0') { print_str("mv: missing destination\n", 0x0C); return; }
+    *d = '\0';
+    d++;
+    while (*d == ' ') d++;
+    if (*d == '\0') { print_str("mv: missing destination\n", 0x0C); return; }
+
+    // Read source
+    uint8_t buffer[2048];
+    for(int i=0; i<2048; i++) buffer[i] = 0;
+    
+    struct EXT2DriverRequest read_req = {
+        .buf = buffer,
+        .buffer_size = sizeof(buffer),
+        .parent_inode = current_dir_inode,
+        .name = s,
+        .name_len = strlen(s),
+        .is_directory = false
+    };
+    int8_t res = 0;
+    syscall(SYS_READ, (uint32_t)&read_req, (uint32_t)&res, 0);
+    
+    if (res != 0) {
+        print_str("mv: cannot read source\n", 0x0C);
+        return;
+    }
+    
+    uint32_t len = strlen((char*)buffer);
+    struct EXT2DriverRequest write_req = {
+        .buf = buffer,
+        .buffer_size = len,
+        .parent_inode = current_dir_inode,
+        .name = d,
+        .name_len = strlen(d),
+        .is_directory = false
+    };
+    syscall(SYS_WRITE, (uint32_t)&write_req, (uint32_t)&res, 0);
+    
+    if (res != 0) {
+        print_str("mv: cannot write destination (exists?)\n", 0x0C);
+        return;
+    }
+    
+    // Delete src
+    struct EXT2DriverRequest del_req = {
+        .parent_inode = current_dir_inode,
+        .name = s,
+        .name_len = strlen(s),
+        .is_directory = false
+    };
+    syscall(SYS_DELETE, (uint32_t)&del_req, (uint32_t)&res, 0);
+    
+    if (res == 0) {
+        print_str("File moved\n", 0x0A);
+    } else {
+        print_str("mv: failed to remove source\n", 0x0C);
+    }
+}
+
+void find_recursive(uint32_t inode, char *path, char *target) {
+    uint8_t buffer[1024]; 
+    struct EXT2DriverRequest req = {
+        .buf = buffer,
+        .buffer_size = sizeof(buffer),
+        .parent_inode = inode,
+        .name = ".",
+        .name_len = 1,
+        .is_directory = true
+    };
+    
+    int8_t result = 0;
+    syscall(SYS_READ_DIR, (uint32_t)&req, (uint32_t)&result, 0);
+    
+    if (result != 0) return;
+    
+    uint32_t offset = 0;
+    while (offset < sizeof(buffer)) {
+        struct EXT2DirectoryEntry *entry = (struct EXT2DirectoryEntry *)(buffer + offset);
+        if (entry->rec_len == 0 || entry->inode == 0) break;
+        
+        char name[256];
+        int i;
+        for (i = 0; i < entry->name_len && i < 255; i++) name[i] = entry->name[i];
+        name[i] = '\0';
+        
+        if (!str_eq(name, ".") && !str_eq(name, "..")) {
+            if (str_eq(name, target)) {
+                print_str("Found: ", 0x0A);
+                print_str(path, 0x0A);
+                if (path[strlen(path)-1] != '/') print_str("/", 0x0A);
+                print_str(name, 0x0A);
+                print_str("\n", 0x0A);
+            }
+            
+            if (entry->file_type == EXT2_FT_DIR) {
+                char new_path[256];
+                strcpy(new_path, path);
+                int len = strlen(new_path);
+                if (new_path[len-1] != '/') {
+                    new_path[len] = '/';
+                    new_path[len+1] = '\0';
+                    len++;
+                }
+                strcpy(new_path + len, name);
+                
+                find_recursive(entry->inode, new_path, target);
+            }
+        }
+        offset += entry->rec_len;
+    }
+}
+
+static void cmd_find(char *name) {
+    while (*name == ' ') name++;
+    if (name[0] == '\0') {
+        print_str("find: missing filename\n", 0x0C);
+        return;
+    }
+    
+    print_str("Searching for: ", 0x07);
+    print_str(name, 0x07);
+    print_str("\n", 0x07);
+    
+    find_recursive(current_dir_inode, current_path, name);
+}
+
+static void cmd_touch(char *filename) {
+    while (*filename == ' ') filename++;
+    if (filename[0] == '\0') {
+        print_str("touch: missing filename\n", 0x0C);
+        return;
+    }
+    
+    char *content = "Nicholas Wise is the gayest person alive and I stand by that statement. ";
+    
+    struct EXT2DriverRequest req = {
+        .buf = content,
+        .buffer_size = strlen(content),
+        .parent_inode = current_dir_inode,
+        .name = filename,
+        .name_len = strlen(filename),
+        .is_directory = false
+    };
+    
+    int8_t res = 0;
+    syscall(SYS_WRITE, (uint32_t)&req, (uint32_t)&res, 0);
+    
+    if (res == 0) {
+        print_str("File created: ", 0x0A);
+        print_str(filename, 0x0A);
+        print_str("\n", 0x0A);
+    } else {
+        print_str("touch: creation failed error ", 0x0C);
+        print_int(res, 0x0C);
+        print_str("\n", 0x0C);
+    }
+}
+
 static void process_command(char *cmd) {
     // Skip leading spaces
     while (*cmd == ' ') cmd++;
@@ -484,11 +790,23 @@ static void process_command(char *cmd) {
         cmd_cd(cmd + 3);
     } else if (str_eq(cmd, "cd")) {
         cmd_cd("/");
+    } else if (str_startswith(cmd, "cat ")) {
+        cmd_cat(cmd + 4);
+    } else if (str_startswith(cmd, "cp ")) {
+        cmd_cp(cmd + 3);
+    } else if (str_startswith(cmd, "rm ")) {
+        cmd_rm(cmd + 3);
+    } else if (str_startswith(cmd, "mv ")) {
+        cmd_mv(cmd + 3);
+    } else if (str_startswith(cmd, "find ")) {
+        cmd_find(cmd + 5);
     } else if (str_startswith(cmd, "echo ")) {
         print_str(cmd + 5, 0x0F);
         print_str("\n", 0x0F);
     } else if (str_eq(cmd, "echo")) {
         print_str("\n", 0x0F);
+    } else if (str_startswith(cmd, "touch ")) {
+        cmd_touch(cmd + 6);
     } else {
         print_str("Unknown command: ", 0x0C);
         print_str(cmd, 0x0C);
