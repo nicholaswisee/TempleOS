@@ -59,6 +59,7 @@ test: all
 kernel:
 	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/kernel-entrypoint.s -o $(OUTPUT_FOLDER)/kernel-entrypoint.o
 	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/intsetup.s -o $(OUTPUT_FOLDER)/intsetup.o
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/context-switch.s -o $(OUTPUT_FOLDER)/context-switch.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/kernel.c -o $(OUTPUT_FOLDER)/kernel.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/gdt.c -o $(OUTPUT_FOLDER)/gdt.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/framebuffer.c -o $(OUTPUT_FOLDER)/framebuffer.o
@@ -70,10 +71,14 @@ kernel:
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/filesystem/ext2.c -o $(OUTPUT_FOLDER)/ext2.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/stdlib/string.c -o $(OUTPUT_FOLDER)/string.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/memory/paging.c -o $(OUTPUT_FOLDER)/paging.o
+	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/process/process.c -o $(OUTPUT_FOLDER)/process.o
+	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/process/scheduler.c -o $(OUTPUT_FOLDER)/scheduler.o
+
 
 	@$(LIN) $(LFLAGS) \
 		$(OUTPUT_FOLDER)/kernel-entrypoint.o \
 		$(OUTPUT_FOLDER)/intsetup.o \
+		$(OUTPUT_FOLDER)/context-switch.o \
 		$(OUTPUT_FOLDER)/kernel.o \
 		$(OUTPUT_FOLDER)/gdt.o \
 		$(OUTPUT_FOLDER)/framebuffer.o \
@@ -85,6 +90,8 @@ kernel:
 		$(OUTPUT_FOLDER)/ext2.o \
 		$(OUTPUT_FOLDER)/string.o \
 		$(OUTPUT_FOLDER)/paging.o \
+		$(OUTPUT_FOLDER)/process.o \
+		$(OUTPUT_FOLDER)/scheduler.o \
         -o $(OUTPUT_FOLDER)/kernel
 	@echo Linking object files and generate elf32...
 	@rm -f *.o

@@ -92,6 +92,38 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
         new_pcb->metadata.state = PROCESS_STATE_FINISHED;
     } else {
         process_manager_state.active_process_count++;
+                process_manager_state.active_process_count++;
+
+        // ===== Initialize process context so context switch has valid values =====
+        // Set entry point (program loaded at virtual 0)
+        new_pcb->context.eip = 0x00000000;
+
+        // Set EFLAGS with interrupts enabled
+        new_pcb->context.eflags = 0x00000202;
+
+        // Page directory already stored earlier:
+        // new_pcb->context.page_directory_virtual_addr = new_pd;
+
+        // Initialize general registers to 0
+        new_pcb->context.cpu.general.eax = 0;
+        new_pcb->context.cpu.general.ebx = 0;
+        new_pcb->context.cpu.general.ecx = 0;
+        new_pcb->context.cpu.general.edx = 0;
+        new_pcb->context.cpu.index.edi = 0;
+        new_pcb->context.cpu.index.esi = 0;
+        new_pcb->context.cpu.stack.ebp = 0;
+
+        // Set user stack pointer to top of allocated user region
+        // (frames allocated starting at virtual 0)
+        uint32_t user_region_size = page_frame_count_needed * PAGE_FRAME_SIZE;
+        new_pcb->context.cpu.stack.esp = user_region_size - 4;
+
+        // Set user data segment selectors (user DPL=3)
+        // Match what process_context_switch expects (0x23 for data)
+        new_pcb->context.cpu.segment.ds = 0x23;
+        new_pcb->context.cpu.segment.es = 0x23;
+        new_pcb->context.cpu.segment.fs = 0x23;
+        new_pcb->context.cpu.segment.gs = 0x23;
     }
 
     // 7. Restore Kernel PD
