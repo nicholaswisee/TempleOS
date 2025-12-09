@@ -1343,6 +1343,7 @@ void write_pointer_block(uint32_t block_num, uint32_t *pointers) {
 // 	return 0;
 // }
 
+// ...existing code...
 int8_t write(struct EXT2DriverRequest *request) {
     // 1. Baca inode parent
     struct EXT2Inode parent_inode;
@@ -1482,9 +1483,10 @@ int8_t write(struct EXT2DriverRequest *request) {
         }
     } else {
         // Penanganan untuk direktori
-        new_inode.i_mode = EXT2_S_IFDIR;
+        new_inode.i_mode = EXT2_S_IFDIR | 0755;
         new_inode.i_size = BLOCK_SIZE;
         new_inode.i_blocks = 1;
+        new_inode.i_links_count = 2; // . and parent entry
         uint32_t block_alloc = allocate_block();
         if (block_alloc == 0) return -1;
         new_inode.i_block[0] = block_alloc;
@@ -1506,7 +1508,13 @@ int8_t write(struct EXT2DriverRequest *request) {
         write_blocks(dir_block, new_inode.i_block[0], 1);
     }
 
-    // Simpan inode baru ke disk
+    // if they happen to be in the same block and read_blocks returns stale data.
+    if (request->is_directory) {
+        parent_inode.i_links_count++;
+        write_inode(request->parent_inode, &parent_inode);
+    }
+
+    // Simpan inode baru ke disk (Last write wins for the block)
     write_inode(new_inode_no, &new_inode);
 
     // Tambahkan entri direktori pada parent - ALWAYS APPEND AT END
@@ -1569,15 +1577,9 @@ int8_t write(struct EXT2DriverRequest *request) {
     // Write the updated parent directory block back to disk
     write_blocks(parent_dir_block, parent_inode.i_block[0], 1);
     
-    // Update parent inode on disk
-    // 8. Update parent inode link count if adding directory
-    if (request->is_directory) {
-        parent_inode.i_links_count++;
-        write_inode(request->parent_inode, &parent_inode);
-    }
-    
     return 0; // Success
 }
+
 
 uint32_t deallocate_block(uint32_t *locations, uint32_t blocks, struct BlockBuffer *bitmap, uint32_t depth, uint32_t *last_bgd, bool bgd_loaded){
     (void)bitmap;      // Unused parameter - kept for API compatibility
