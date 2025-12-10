@@ -37,7 +37,7 @@ debug: all
 	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso -s -S
 
 all: build
-build: iso
+build: disk iso insert-user-apps 
 clean:
 	rm -rf *.o *.iso $(OUTPUT_FOLDER)/kernel
 # 	removes storage.bin
@@ -173,6 +173,8 @@ what:
 	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
         crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
 	@rm -f *.o
+
+
 
 # TODO: Create ISO image
 	genisoimage -R                   \
