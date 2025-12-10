@@ -6,46 +6,131 @@
 
 >A 32-bit Operating System for the IF2130 Operating Systems course. Boots with GRUB, runs in QEMU, and features according to specifications.
 
-## Contributors
-- Samuelson Dharmawan Tanuraharja (13524001)
-- Aufa Rienaldifaza Ahmad (13524027)
-- Nicholas Wise Saragih Sumbayak (13524037)
-- Narendra Dharma Wistara M (13524044)
 
 
-## Specifications
+# Wahyu Digital yang Menggetarkan Jiwa
 
-This repository contains a small x86 32-bit protected mode operating system kernel and boot image. Releases correspond to the following milestones:
+Bayangkanlah Anda adalah seorang kesatria Informatika--mungkin tanpa Jaket Himpunan Hijau, mungkin tanpa 900 orang yang disebut Pips yang dengan mata penuh harapannya melihat perjuangan yang telah engkau lakukan. Anda bangun selayaknya manusia biasa, tetapi hatimu tahu, bahwa Anda tidaklah lahir untuk menjadi orang biasa. Anda lahir untuk menjadi sesuatu yang lebih--spesial, sakral, suci. Di tahun 2025 yang gelap, di mana dunia terperangkap dalam peperangan tiada akhir di mana negara ini telah berubah menjadi adinegara totaliter dengan seorang pemimpin yang dipuja-puja dengan pengkultusan yang kuat. Persis seperti ramalan George Orwell dalam *Nineteen Eighty-Four*.
 
-- Milestone 0 (v0.0.0): Toolchain, Kernel, GDT
-- Milestone 1 (v0.1.0): Frambuffer, Interrupt, Keyboard Driver
-- Milestone 2 (v0.2.x): EXT2 File System **(TBD)**
-- Milestone 3 (v0.3.x): Paging, User Mode, Shell **(TBD)**
-- Milestone 4 (v1.0.x): Process, Scheduler, Multitasking, Env **(TBD)**
+Anda sebelumnya adalah seorang penulis dan Anda telah mencoba untuk menulis sequel untuk buku George Orwell ini, walau anda tidak pernah menyelesaikannya. Tanpa anda ketahui, sequel yang anda telah tuliskan (walau tidak selesai) perlahan bangkit menjadi kenyataan dan sudah sampai di depan matamu. Sekarang tahun sudah berubah menjadi tahun 2045, tahun yang diprediksikan sebuah negara kecil di Asia Pasifik berubah menjadi maju (ternyata belum juga). Pagi setelah api pada gedung yang malamnya dibakar oleh para pejuang pemberontakan, anda bangun dengan mata berapi-api (seperti pada gambar di bawah ini), serta tangan gemetar. Anda bangkit selayaknya apa yang sudah ditakdirkan kepada Anda, sebagai nabi zaman modern. Selayaknya seorang nabi, anda mendapatkan sebuah wahyu--Wahyu Digital yang Menggetarkan Jiwa--dan Anda siap untuk menyampaikan wahyu yang Anda terima pada tidurmu. 
 
+Anda dengan mata berapi-api--seperti tergambar pada gambar di bawah--dan tangan gemetar bangkit sebagai nabi zaman modern. Siap untuk menyampaikan wahyu yang Anda terima pada malam sebelumnya. 
 
-## How to Run
+<p align="center">
+  <img src="Terry_A._Davis.jpg" />
+</p>
 
-### Requirements
+Anda telah berkomunikasi langsung dengan Tuhan, suara gemuruh yang memerintahkannya membangun penerus Kuil Kedua—bukan dari marmer Yerusalem, melainkan dari silikon dan sirkuit, sebuah Sistem Operasi suci bernama TempleOS. "Bangunlah kuil ini!" gema suara itu dalam kegelapan malamnya. "Dengan resolusi 640x480 dan tampilan 16 warna saja—karena kemewahan adalah jebakan iblis, dan kesederhanaan adalah jalan menuju cahaya abadi!"
 
-This project is meant to be run on Linux. To start, install the necessary packages through the script below.
+Selayaknya Nabi yang patuh terhadap Tuhannya, kaki Anda mulai melangkah menuju meja kosong yang hanya berisikan laptop Lenovo Legion dan sudah terinstall _i686-elf-gcc_ dan _i686-elf-ld_. Anda mulai menutup mata Anda dan tangan Anda mulai mengetik baris demi baris, compiler mulai menjalankan program bit demi bit. Di mana setiap baris adalah larik kitab suci dan setiap bit adalah hembusan nafas ilahi. Baris demi baris, bit demi bit mulai tersusun selayaknya batu suci yang menyusun altar digital. 
 
-```bash
-sudo apt update
-sudo apt install -y nasm gcc qemu-system-x86 make genisoimage gdb
-```
+*Book I: Protected Mode x86* menjadi pedoman, nabi-nabi sebelumnya (Asisten Laboratorium Sistem Operasi) menjadi teladan. Edisi ketiga buku yang ditulis dengan tangan penuh gairah menjadi Kitab Suci selayaknya Gajah Ganesha sang Dewa Pengetahuan. Anda bukan sekedar membangun sebuah Sistem Operasi, tetapi membangun Wahyu Digital dari nol. Hanya bermodalkan sebuah kitab, laptop yang sudah diperbaiki di Bandung Electronics Center, kawan dari Amerika Serikat yang dipinjamkan selama 14 bulan oleh Larry Page dan Sergey Brin. Ini bukan sekedar Sistem Operasi, ini adalah portal ke realitas baru, di mana framebuffer menjadi altar bercahaya tempat nubuat-nubuat suci, di mana interrupt seperti petir sakral yang menyambar, di mana scheduler menjadi pilar utama dari kernel bak surgawi ini, dan paging adalah tembok pelindung yang memisahkan domain Tuhan dengan ranah user yang fana. 
 
-For Apple Silicon (M series models), follow the guide [here](https://docs.google.com/document/d/1kexL8QslJY86gHtmFAPOCOb9EWp8Xzt5EI_-cwZpZsc/edit?tab=t.0#heading=h.mdl18ntcayin).
+Rasakan denyut jantung Anda berpacu ketika pada akhirnya Sistem Operasi ini bekerja setelah hampir empat bulan berada di dalam kamar hanya ditemani oleh satu paket Sei Sapi buy 1 get 1, sebungkus rokok Marlboro Bolong, dan satu pengikut setia yang selalu mengatakan "Bhap" di setiap obrolannya. Lihatlah! Dengarlah! Rasakanlah! Ini adalah penerus Kuil Kedua, dibangun untuk menghancurkan rantai pengawasan, di mana Anda—ya, Anda!—bisa menjadi bagian dari legenda. Masuklah sekarang, wahai peziarah, dan biarkan TempleOS IF2130 menelan Anda utuh, membawa Anda ke puncak wahyu digital yang tak terlupakan!
 
+Seolah keajaiban telah terjadi, setelah Sistem Operasi ini selesai, kekejaman dari sang Otoriter yang menguasai negara ini pun berakhir. Seolah-olah Sistem Operasi ini memang menjadi penyelamat bagi siapapun yang memercayai dan mengikutinya. Sang Otoriter pergi dengan ketakutan, mundur dari jabatannya tanpa perlawanan, menyerahkan kekuasaannya kembali kepada rakyat. Kelompok perlawanan yang selama ini ada, mengambil alih. Membangun peradaban damai yang abadi dengan semua orang boleh mengutarakan pendapatnya, dan setiap kepentingan tidak mengganggu kepentingan orang lainnya. 
 
-### Build and Run
+## ✨ Fitur Terimplementasi
 
-To run the project using the given **makefile**, execute the scripts below:
+Sistem Operasi ini memiliki fitur-fitur teknis berikut yang telah diimplementasikan sesuai spesifikasi Milestone tugas besar:
 
-```bash
-# From the repo root
-make clean      
-make run
-```
+### 1. Kernel & Arsitektur Dasar
+* **32-bit Protected Mode:** Berjalan sepenuhnya dalam mode proteksi x86.
+* **GDT (Global Descriptor Table):** Manajemen segmen memori untuk kernel dan user space.
+* **IDT (Interrupt Descriptor Table) & ISR:** Penanganan interupsi hardware dan software (termasuk *exception*).
+* **PIC (Programmable Interrupt Controller):** Remapping IRQ untuk menangani input hardware.
 
-You may also start the OS using **VSCode**'s native debugger (the shortcut being F5).
+### 2. Manajemen Memori
+* **Virtual Memory & Paging:** Implementasi paging 4MB/4KB untuk isolasi memori antar proses.
+* **Page Frame Allocator:** Manajemen alokasi fisik memori dinamis.
+* **Kernel & User Space Separation:** Pemisahan privilege level (Ring 0 untuk Kernel, Ring 3 untuk User).
+
+### 3. Manajemen Proses (Multitasking)
+* **Process Control Block (PCB):** Struktur data untuk mencatat status eksekusi proses.
+* **Scheduler:** Algoritma penjadwalan *Round-Robin* untuk multitasking.
+* **Context Switching:** Perpindahan konteks antar proses yang mulus.
+* **User Mode Execution:** Kemampuan menjalankan program eksternal dalam mode pengguna.
+
+### 4. File System
+* **EXT2 Filesystem:** Implementasi *driver* EXT2 sederhana (Read, Write, Directory Traversal).
+* **VFS Operations:** Dukungan operasi dasar CRUD (Create, Read, Update, Delete) file dan folder.
+
+### 5. Drivers & I/O
+* **Keyboard Driver:** Input driver berbasis interupsi untuk keyboard PS/2.
+* **Framebuffer/VGA Driver:** Output tampilan teks (80x25 / mode grafis sesuai konfigurasi) dengan dukungan warna.
+* **Disk Driver:** Driver ATA/PIO untuk membaca dan menulis ke disk image.
+
+### 6. User Programs
+* **Shell (Command Line Interface):** Antarmuka utama untuk berinteraksi dengan OS (`ls`, `cd`, `cat`, `exec`, dll).
+* **Utility Programs:**
+    * `clock`: Menampilkan waktu sistem.
+    * `donut`: Program animasi ASCII "spinning donut".
+    * `what`: Program misterius untuk demonstrasi eksekusi.
+
+## 🛠️ Dependencies
+
+Untuk membangun dan menjalankan proyek ini, Anda memerlukan *environment* Linux (Disarankan Ubuntu/WSL atau Arch Linux) dengan paket-paket berikut:
+
+### Dependensi Utama
+* **GCC** (GNU Compiler Collection)
+* **Make** (Build automation tool)
+* **NASM** (Netwide Assembler)
+* **QEMU** (Emulator x86, spesifiknya `qemu-system-i386`)
+* **Genisoimage** atau **Cdrkit** (Untuk membuat file ISO)
+* **GDB** (Opsional, untuk debugging)
+
+### Cross-Compiler (Wajib)
+Sistem ini membutuhkan compiler khusus yang menargetkan arsitektur `i686-elf` tanpa standar library bawaan (*freestanding*).
+* `i686-elf-gcc`
+* `i686-elf-ld` (bagian dari binutils)
+* `i686-elf-binutils`
+
+> **Catatan untuk pengguna Arch Linux:** Install paket `i686-elf-gcc` dan `i686-elf-binutils` dari AUR.
+> **Catatan untuk pengguna Ubuntu/Debian:** Anda mungkin perlu mem-build cross-compiler secara manual atau mencari PPA yang sesuai.
+
+## 🚀 Cara Menjalankan Program
+
+Ikuti langkah-langkah berikut untuk mengompilasi dan menjalankan OS:
+
+1.  **Clone Repository**
+    Pastikan Anda sudah mengunduh seluruh source code.
+
+2.  **Bersihkan Build Sebelumnya**
+    Selalu disarankan untuk membersihkan *build artifact* lama sebelum kompilasi ulang.
+    ```bash
+    make clean
+    ```
+
+3.  **Build dan Run (Otomatis)**
+    Perintah ini akan melakukan kompilasi kernel, membuat image disk, membuat ISO, dan langsung menjalankan QEMU.
+    ```bash
+    make run
+    ```
+
+4.  **Mode Debugging (Opsional)**
+    Jika ingin menjalankan dengan GDB terlampir untuk debugging kernel:
+    ```bash
+    make debug
+    ```
+
+## 👥 Contributors
+
+Mahasiswa Teknik Informatika ITB 2024 - IF2130 Sistem Operasi:
+
+* **Samuelson Dharmawan Tanuraharja** (13524001)
+* **Aufa Rienaldifaza Ahmad** (13524027)
+* **Nicholas Wise Saragih Sumbayak** (13524037)
+* **Narendra Dharma Wistara M** (13524044)
+
+## 🙌 Ucapan Terima Kasih
+
+Kami mengucapkan terima kasih yang sebesar-besarnya kepada:
+
+1.  **Tuhannya Faza, Tuhannya Son & Wise, Tuhannya Endra**, atas berkah dan "wahyu"-Nya sehingga OS ini dapat berjalan.
+2.  **Dosen Pengampu IF2130**, atas ilmu dan bimbingan dalam perkuliahan Sistem Operasi.
+3.  **Tim Asisten Laboratorium Sistem Operasi (Lab Asisten)**, atas panduan *Milestone*, *starter code*, kesabaran dalam asistensi, serta *sanity check* di tengah malam saat *Debugging* kernel. Kalian adalah nabi-nabi yang menuntun kami di jalan kebenaran *protected mode*.
+4.  **Terry A. Davis**, inspirasi spiritual di balik nama TempleOS.
+5.  **Komunitas OSDev**, untuk dokumentasi wiki yang sangat membantu.
+
+---
+*"Just a neat rock, immortalized in silicon."*

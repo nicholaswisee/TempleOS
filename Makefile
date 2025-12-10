@@ -185,6 +185,4 @@ what:
         crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
 	@rm -f *.o
 
-
-
 # TODO: Create ISO image
