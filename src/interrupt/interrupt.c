@@ -118,6 +118,18 @@ void syscall_handler(struct InterruptFrame frame) {
             process_terminate_current(status); 
             break; 
         }
+        case 61: // SYS_YIELD
+        {
+            struct Context ctx;
+            ctx.cpu = frame.cpu;
+            ctx.eip = frame.int_stack.eip;
+            ctx.eflags = frame.int_stack.eflags;
+            ctx.page_directory_virtual_addr = process_get_current_running_pcb_pointer()->context.page_directory_virtual_addr;
+            
+            scheduler_save_context_to_current_running_pcb(ctx);
+            scheduler_switch_to_next_process();
+            break;
+        }
         case 64: // SYS_GET_TIME
         {
             struct CMOSTime* time = (struct CMOSTime*) frame.cpu.general.ebx;
