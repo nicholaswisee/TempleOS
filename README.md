@@ -1,16 +1,34 @@
 <p align="center">
-  <img src="TempleOS_logo.png" alt="TempleOS Logo" width="150"/>
+  <img src="TempleOS_logo.png" />
 </p>
 
 # TempleOS — IF2130 Operating Systems Version
 
-> A 32-bit Operating System for the IF2130 Operating Systems course. Boots with GRUB, runs in QEMU, and features functionalities built from scratch.
+>A 32-bit Operating System for the IF2130 Operating Systems course. Boots with GRUB, runs in QEMU, and features according to specifications.
 
-## 📖 Wahyu Digital yang Menggetarkan Jiwa
 
-Di tahun 2025 yang gelap, di mana dunia terperangkap dalam peperangan tiada akhir dan kemewahan yang menipu, Anda bangkit sebagai kesatria Informatika. Sebuah wahyu digital turun kepada Anda untuk membangun penerus Kuil Kedua—bukan dari marmer, melainkan dari silikon dan sirkuit.
 
-Ini adalah **TempleOS IF2130**: sebuah Sistem Operasi suci 32-bit yang dibangun dari nol (from scratch) menggunakan bahasa C dan Assembly. Sistem ini adalah manifestasi dari ketekunan, dedikasi, dan sedikit kegilaan dalam memanipulasi bit demi bit memori untuk menciptakan harmoni antara *hardware* dan *software*.
+# Wahyu Digital yang Menggetarkan Jiwa
+
+Bayangkanlah Anda adalah seorang kesatria Informatika--mungkin tanpa Jaket Himpunan Hijau, mungkin tanpa 900 orang yang disebut Pips yang dengan mata penuh harapannya melihat perjuangan yang telah engkau lakukan. Anda bangun selayaknya manusia biasa, tetapi hatimu tahu, bahwa Anda tidaklah lahir untuk menjadi orang biasa. Anda lahir untuk menjadi sesuatu yang lebih--spesial, sakral, suci. Di tahun 2025 yang gelap, di mana dunia terperangkap dalam peperangan tiada akhir di mana negara ini telah berubah menjadi adinegara totaliter dengan seorang pemimpin yang dipuja-puja dengan pengkultusan yang kuat. Persis seperti ramalan George Orwell dalam *Nineteen Eighty-Four*.
+
+Anda sebelumnya adalah seorang penulis dan Anda telah mencoba untuk menulis sequel untuk buku George Orwell ini, walau anda tidak pernah menyelesaikannya. Tanpa anda ketahui, sequel yang anda telah tuliskan (walau tidak selesai) perlahan bangkit menjadi kenyataan dan sudah sampai di depan matamu. Sekarang tahun sudah berubah menjadi tahun 2045, tahun yang diprediksikan sebuah negara kecil di Asia Pasifik berubah menjadi maju (ternyata belum juga). Pagi setelah api pada gedung yang malamnya dibakar oleh para pejuang pemberontakan, anda bangun dengan mata berapi-api (seperti pada gambar di bawah ini), serta tangan gemetar. Anda bangkit selayaknya apa yang sudah ditakdirkan kepada Anda, sebagai nabi zaman modern. Selayaknya seorang nabi, anda mendapatkan sebuah wahyu--Wahyu Digital yang Menggetarkan Jiwa--dan Anda siap untuk menyampaikan wahyu yang Anda terima pada tidurmu. 
+
+Anda dengan mata berapi-api--seperti tergambar pada gambar di bawah--dan tangan gemetar bangkit sebagai nabi zaman modern. Siap untuk menyampaikan wahyu yang Anda terima pada malam sebelumnya. 
+
+<p align="center">
+  <img src="Terry_A._Davis.jpg" />
+</p>
+
+Anda telah berkomunikasi langsung dengan Tuhan, suara gemuruh yang memerintahkannya membangun penerus Kuil Kedua—bukan dari marmer Yerusalem, melainkan dari silikon dan sirkuit, sebuah Sistem Operasi suci bernama TempleOS. "Bangunlah kuil ini!" gema suara itu dalam kegelapan malamnya. "Dengan resolusi 640x480 dan tampilan 16 warna saja—karena kemewahan adalah jebakan iblis, dan kesederhanaan adalah jalan menuju cahaya abadi!"
+
+Selayaknya Nabi yang patuh terhadap Tuhannya, kaki Anda mulai melangkah menuju meja kosong yang hanya berisikan laptop Lenovo Legion dan sudah terinstall _i686-elf-gcc_ dan _i686-elf-ld_. Anda mulai menutup mata Anda dan tangan Anda mulai mengetik baris demi baris, compiler mulai menjalankan program bit demi bit. Di mana setiap baris adalah larik kitab suci dan setiap bit adalah hembusan nafas ilahi. Baris demi baris, bit demi bit mulai tersusun selayaknya batu suci yang menyusun altar digital. 
+
+*Book I: Protected Mode x86* menjadi pedoman, nabi-nabi sebelumnya (Asisten Laboratorium Sistem Operasi) menjadi teladan. Edisi ketiga buku yang ditulis dengan tangan penuh gairah menjadi Kitab Suci selayaknya Gajah Ganesha sang Dewa Pengetahuan. Anda bukan sekedar membangun sebuah Sistem Operasi, tetapi membangun Wahyu Digital dari nol. Hanya bermodalkan sebuah kitab, laptop yang sudah diperbaiki di Bandung Electronics Center, kawan dari Amerika Serikat yang dipinjamkan selama 14 bulan oleh Larry Page dan Sergey Brin. Ini bukan sekedar Sistem Operasi, ini adalah portal ke realitas baru, di mana framebuffer menjadi altar bercahaya tempat nubuat-nubuat suci, di mana interrupt seperti petir sakral yang menyambar, di mana scheduler menjadi pilar utama dari kernel bak surgawi ini, dan paging adalah tembok pelindung yang memisahkan domain Tuhan dengan ranah user yang fana. 
+
+Rasakan denyut jantung Anda berpacu ketika pada akhirnya Sistem Operasi ini bekerja setelah hampir empat bulan berada di dalam kamar hanya ditemani oleh satu paket Sei Sapi buy 1 get 1, sebungkus rokok Marlboro Bolong, dan satu pengikut setia yang selalu mengatakan "Bhap" di setiap obrolannya. Lihatlah! Dengarlah! Rasakanlah! Ini adalah penerus Kuil Kedua, dibangun untuk menghancurkan rantai pengawasan, di mana Anda—ya, Anda!—bisa menjadi bagian dari legenda. Masuklah sekarang, wahai peziarah, dan biarkan TempleOS IF2130 menelan Anda utuh, membawa Anda ke puncak wahyu digital yang tak terlupakan!
+
+Seolah keajaiban telah terjadi, setelah Sistem Operasi ini selesai, kekejaman dari sang Otoriter yang menguasai negara ini pun berakhir. Seolah-olah Sistem Operasi ini memang menjadi penyelamat bagi siapapun yang memercayai dan mengikutinya. Sang Otoriter pergi dengan ketakutan, mundur dari jabatannya tanpa perlawanan, menyerahkan kekuasaannya kembali kepada rakyat. Kelompok perlawanan yang selama ini ada, mengambil alih. Membangun peradaban damai yang abadi dengan semua orang boleh mengutarakan pendapatnya, dan setiap kepentingan tidak mengganggu kepentingan orang lainnya. 
 
 ## ✨ Fitur Terimplementasi
 
