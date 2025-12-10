@@ -203,7 +203,7 @@ void main_interrupt_handler(struct InterruptFrame frame){
         case 0x20:  // IRQ_TIMER
             pic_ack(IRQ_TIMER);
             framebuffer_write(0, 2, 'T', 0x0E, 0);
-            scheduler_switch_to_next_process();
+            // scheduler_switch_to_next_process();
             break;
 
         case 0x21:  // IRQ_KEYBOARD
