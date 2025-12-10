@@ -76,7 +76,9 @@ void kernel_setup(void) {
 
     process_create_user_process(request); 
     scheduler_init();     
-    scheduler_switch_to_next_process(); 
+    // scheduler_switch_to_next_process(); 
+    paging_use_page_directory(_process_list[0].context.page_directory_virtual_addr);
+    process_context_switch(_process_list[0].context);
 
     while (true);
 }

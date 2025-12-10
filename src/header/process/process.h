@@ -45,18 +45,18 @@
 #define PROCESS_CREATE_FAIL_NOT_ENOUGH_MEMORY    3
 #define PROCESS_CREATE_FAIL_FS_READ_FAILURE      4
 
-#define PROCESS_STATE_READY      2
-#define PROCESS_STATE_FINISHED   0
-#define PROCESS_STATE_RUNNING    1
-#define PROCESS_STATE_BLOCKED   3
+
 
 
 
 enum PROCESS_STATE {
-    Inactive,
-    Active,
-    Waiting,
-    Terminated,
+    Inactive = 0,           // Slot is free
+    Active = 1,             // Currently running
+    PROCESS_STATE_READY = 2, // Ready to run
+    Waiting = 2,            // Alias for READY (for compatibility)
+    PROCESS_STATE_FINISHED = 3,
+    Terminated = 3,         // Alias for FINISHED
+    PROCESS_STATE_BLOCKED = 4  // Blocked on I/O (optional)
 };
 
 extern struct ProcessState {

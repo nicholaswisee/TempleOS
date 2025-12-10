@@ -142,10 +142,16 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
     new_pcb->context.cpu.segment.fs = 0x23;
     new_pcb->context.cpu.segment.gs = 0x23;
     // print all name 
-    for (int i = 0; i < 8 && i < (int)name_copy_len; i++) new_pcb->metadata.process_name[i] = kernel_name[i];
-    if (name_copy_len < 8) new_pcb->metadata.process_name[name_copy_len] = '\0';
+    size_t copy_len = (name_copy_len < PROCESS_NAME_LENGTH_MAX - 1) 
+                    ? name_copy_len 
+                    : PROCESS_NAME_LENGTH_MAX - 1;
+    for (size_t i = 0; i < copy_len; i++) {
+        new_pcb->metadata.process_name[i] = kernel_name[i];
+    }
+    new_pcb->metadata.process_name[copy_len] = '\0';
 
-    new_pcb->metadata.state = Waiting; 
+    // Mark as READY and increment active count
+    new_pcb->metadata.state = PROCESS_STATE_READY;
     process_manager_state.active_process_count++;
     retcode = new_pcb->metadata.pid;
 
