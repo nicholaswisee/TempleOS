@@ -58,4 +58,5 @@ void puts(char *str, uint32_t count, uint32_t color);
 
 void framebuffer_scroll_up(void);
 
+
 #endif

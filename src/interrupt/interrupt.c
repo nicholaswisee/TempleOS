@@ -102,6 +102,16 @@ void syscall_handler(struct InterruptFrame frame) {
             *result = get_dir_entry(req);
             break;
         }
+        case 12: // SYS SET CURSOR
+        {
+            framebuffer_set_cursor(frame.cpu.general.ebx, frame.cpu.general.ecx);
+            break;
+        }
+        case 13: // clear_screen
+        {
+            framebuffer_clear();
+            break;
+        }
         case 60: // SYS_EXIT
         {
             int status = (int)frame.cpu.general.ebx; 

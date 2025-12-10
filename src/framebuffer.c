@@ -67,18 +67,14 @@ void framebuffer_clear(void) {
     volatile uint16_t* framebuffer = (volatile uint16_t*)FRAMEBUFFER_MEMORY_OFFSET;
     uint16_t empty = (0x07 << 8) | 0x20;
 
-    /*
-    0x07 << 8 = 0x0700
-    0x20      = 0x0020
-    -----------------
-    Result    = 0x0720
-    foreground 0x07, background 0x20
-
-    */
-
     for (int i = 0; i < 80*25; i++){
         framebuffer[i] = empty;
     }
+
+    // Reset internal cursor state
+    NEWLINE_POS = 0;
+    COLUMN = 0;
+    framebuffer_set_cursor(0, 0);
 }
 
 void framebuffer_print(uint8_t row, uint8_t col, const char *str, uint8_t fg, uint8_t bg) {

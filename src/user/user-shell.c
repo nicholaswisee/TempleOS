@@ -103,9 +103,7 @@ static void print_int(int num, uint8_t color) {
 }
 
 static void clear_screen(void) {
-    for (int i = 0; i < 25; i++) {
-        print_char('\n', 0x0F);
-    }
+    syscall(13, 0, 0, 0);
 }
 
 static void syscall_activate_keyboard(void) {
