@@ -1,8 +1,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 // #include "header/user/syscall.h"
-#include "header/filesystem/ext2.h"
-#include "header/process/process.h"
 
 // Syscall numbers - must match kernel's interrupt.c
 #define SYS_READ          0
@@ -14,12 +12,79 @@
 #define SYS_PUTSTRING     6
 #define SYS_ACTIVATE_KB   7
 #define SYS_GET_DIR_ENTRY 11
+#define EXT2_FT_UNKNOWN 0 // Unknown File Type
+#define EXT2_FT_REG_FILE 1 // Regular File
+#define EXT2_FT_DIR 2 // Directory
+#define EXT2_FT_NEXT 3 // Character Special File
+#define EXT2_NAME_LEN 255 // max length of file name in ext2
+
+#define EXT2_NDIR_BLOCKS 12
+#define EXT2_IND_BLOCK 12 
+#define EXT2_DIND_BLOCK 13
+#define EXT2_TIND_BLOCK 14 
+#define EXT2_N_BLOCKS 15
+#define NUM_POINTERS_PER_BLOCK (BLOCK_SIZE / sizeof(uint32_t))
+#define EXT2_FT_SYMLINK 7
+
+#define ROOT_INODE 1
 
 // Shell state
 static char cmd_buffer[256];
 static int cmd_index;
 static uint32_t current_dir_inode;
 static char current_path[256];
+
+struct EXT2DriverRequest
+{
+    void *buf; 
+    char *name; 
+    uint8_t name_len; 
+    uint32_t parent_inode; 
+    uint32_t buffer_size; 
+
+    bool is_directory; 
+}__attribute__((packed));
+
+struct EXT2DirectoryEntry
+{
+    uint32_t inode; // 32bit value indicating the inode number of the file entry. A value of 0 indicate that the entry is not used.
+    /**
+     * 16bit unsigned displacement to the next directory entry from the start of the current directory entry.
+     * This field must have a value at least equal to the length of the current record.
+     * The directory entries must be aligned on 4 bytes boundaries and there cannot be any directory entry spanning multiple data blocks.
+     * If an entry cannot completely fit in one block, it must be pushed to the next data block and the rec_len of the previous entry properly adjusted.
+     */
+    uint16_t rec_len; 
+
+    /**
+     * 8bit value indicating the length of the file name.
+     */
+    uint8_t name_len;
+
+    /**
+     * 8bit unsigned value used to indicate file type.
+     */
+    uint8_t file_type;
+    char name[];
+}__attribute__((packed));
+
+enum PROCESS_STATE {
+    Inactive = 0,           // Slot is free
+    Active = 1,             // Currently running
+    PROCESS_STATE_READY = 2, // Ready to run
+    Waiting = 2,            // Alias for READY (for compatibility)
+    PROCESS_STATE_FINISHED = 3,
+    Terminated = 3,         // Alias for FINISHED
+    PROCESS_STATE_BLOCKED = 4  // Blocked on I/O (optional)
+};
+
+struct ProcessInfo {
+    uint32_t pid;
+    char process_name[16];
+    enum PROCESS_STATE state;
+    int exit_code;
+    uint32_t memory_usage;
+};
 
 // ==================== Syscall Interface ====================
 
@@ -619,6 +684,33 @@ void syscall_ps(struct ProcessInfo *buf, uint32_t max, int32_t *count) {
         : "memory"
     );
 }
+
+// static int32_t try_execute_program(char *filename) {
+//     while (*filename == ' ') filename++;
+//     if (filename[0] == '\0') return -1;
+
+//     // 1. Setup the request for the CURRENT directory
+//     struct EXT2DriverRequest req = {
+//         .buf = (void*)0, 
+//         .name = filename,
+//         .name_len = strlenn(filename),
+//         .buffer_size = 0x100000, // 1MB Stack/Heap size
+//         .parent_inode = current_dir_inode, // Try current directory first
+//         .is_directory = false
+//     };
+
+//     int32_t ret_val = 0;
+//     syscall_exec(&req, &ret_val);
+
+//     // 2. PATH Feature: If failed and we are NOT in root, try looking in ROOT (/)
+//     if (ret_val <= 0 && current_dir_inode != ROOT_INODE) {
+//         req.parent_inode = ROOT_INODE; // Switch lookup to Root
+//         syscall_exec(&req, &ret_val);
+//     }    // 2. PATH Feature: If failed and we are NOT in root, try looking in ROOT (/)
+
+
+//     return ret_val;
+// }
 static void cmd_exec(char *filename) {
     while (*filename == ' ') filename++;
     if (filename[0] == '\0') {
