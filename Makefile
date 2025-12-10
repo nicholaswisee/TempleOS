@@ -174,8 +174,6 @@ what:
         crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
 	@rm -f *.o
 
-
-
 # TODO: Create ISO image
 	genisoimage -R                   \
 		-b boot/grub/grub1         \
@@ -188,3 +186,4 @@ what:
 		-o $(OUTPUT_FOLDER)/$(ISO_NAME).iso \
 		$(OUTPUT_FOLDER)/iso
 	@rm -r $(OUTPUT_FOLDER)/iso/
+
