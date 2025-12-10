@@ -201,9 +201,14 @@ void main_interrupt_handler(struct InterruptFrame frame){
 
         
         case 0x20:  // IRQ_TIMER
+            struct Context ctx;
+            ctx.cpu = frame.cpu;
+            ctx.eflags = frame.int_stack.eflags;
+            ctx.eip = frame.int_stack.eip;
+            ctx.page_directory_virtual_addr = process_get_current_running_pcb_pointer()->context.page_directory_virtual_addr;
+            scheduler_save_context_to_current_running_pcb(ctx);
             pic_ack(IRQ_TIMER);
-            framebuffer_write(0, 2, 'T', 0x0E, 0);
-            // scheduler_switch_to_next_process();
+            scheduler_switch_to_next_process();
             break;
 
         case 0x21:  // IRQ_KEYBOARD
