@@ -897,6 +897,13 @@ static void process_command(char *cmd) {
         cmd_kill(cmd + 5);
     } else if (str_startswithh(cmd, "export ")) {
         cmd_export(cmd + 7);
+    } else if (str_startswithh(cmd, "clock")){
+        // exec clock with relative dir 
+        cmd_exec("clock");
+    } else if (str_startswithh(cmd, "badapple")){
+        cmd_exec("what");
+    } else if (str_startswithh(cmd, "hello")){
+        cmd_exec("hello");
     }
     else {
         print_str("Unknown command: ", 0x0C);
