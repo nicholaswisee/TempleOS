@@ -120,19 +120,42 @@ user-shell:
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
 
-insert-user-apps: inserter user-shell user-clock
+insert-user-apps: inserter user-shell clock hello
 	@echo Inserting user apps into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
+	@cd $(OUTPUT_FOLDER); ./inserter hello 1 $(DISK_NAME).bin
 
-user-clock: 
-	@$(CC) $(CFLAGS) -fno-pie -c $(SOURCE_FOLDER)/user/clock.c -o $(OUTPUT_FOLDER)/clock.o
-	@$(LIN) -m elf_i386 -Ttext 0x0 $(OUTPUT_FOLDER)/clock.o $(OUTPUT_FOLDER)/user-syscall.o -o $(OUTPUT_FOLDER)/clock.elf
-	@objcopy -O binary $(OUTPUT_FOLDER)/clock.elf $(OUTPUT_FOLDER)/clock
+clock:
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/clock.c -o clock.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/stdlib/string.c -o string.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o clock.o string.o user-syscall.o -o $(OUTPUT_FOLDER)/clock
+	@echo Linking object shell object files and generate flat binary...
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=elf32-i386 \
+		crt0.o clock.o string.o user-syscall.o -o $(OUTPUT_FOLDER)/clock_elf
+	@echo Linking object shell object files and generate ELF32 for debugging...
+	@size --target=binary $(OUTPUT_FOLDER)/shell
+	@rm -f *.o
+
+insert-clock: inserter clock
+	@echo Inserting clock into root directory...
+	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
 
 insert-shell: inserter user-shell
 	@echo Inserting shell into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
+
+hello:
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/hello.c -o hello.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
+        crt0.o hello.o user-syscall.o -o $(OUTPUT_FOLDER)/hello
+	@rm -f *.o
+
 
 # TODO: Create ISO image
 	genisoimage -R                   \
