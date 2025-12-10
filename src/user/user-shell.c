@@ -25,7 +25,7 @@
 #define EXT2_N_BLOCKS 15
 #define NUM_POINTERS_PER_BLOCK (BLOCK_SIZE / sizeof(uint32_t))
 #define EXT2_FT_SYMLINK 7
-
+#define MAX_PATH_DIRS 8
 #define ROOT_INODE 1
 
 // Shell state
@@ -685,32 +685,7 @@ void syscall_ps(struct ProcessInfo *buf, uint32_t max, int32_t *count) {
     );
 }
 
-// static int32_t try_execute_program(char *filename) {
-//     while (*filename == ' ') filename++;
-//     if (filename[0] == '\0') return -1;
 
-//     // 1. Setup the request for the CURRENT directory
-//     struct EXT2DriverRequest req = {
-//         .buf = (void*)0, 
-//         .name = filename,
-//         .name_len = strlenn(filename),
-//         .buffer_size = 0x100000, // 1MB Stack/Heap size
-//         .parent_inode = current_dir_inode, // Try current directory first
-//         .is_directory = false
-//     };
-
-//     int32_t ret_val = 0;
-//     syscall_exec(&req, &ret_val);
-
-//     // 2. PATH Feature: If failed and we are NOT in root, try looking in ROOT (/)
-//     if (ret_val <= 0 && current_dir_inode != ROOT_INODE) {
-//         req.parent_inode = ROOT_INODE; // Switch lookup to Root
-//         syscall_exec(&req, &ret_val);
-//     }    // 2. PATH Feature: If failed and we are NOT in root, try looking in ROOT (/)
-
-
-//     return ret_val;
-// }
 static void cmd_exec(char *filename) {
     while (*filename == ' ') filename++;
     if (filename[0] == '\0') {
@@ -803,6 +778,77 @@ static void cmd_kill(char *pid_str) {
     print_int(pid, 0x0A);
     print_str("\n", 0x0A);
 }
+
+// Place these at the top or in a suitable header
+static char path_dirs[MAX_PATH_DIRS][64];
+static int path_count = 0;
+static void cmd_export(char *args) {
+    // Split args into tokens
+    while (*args == ' ') args++;
+    char *subcmd = args;
+    char *next = args;
+    while (*next && *next != ' ') next++;
+    if (*next) { *next = '\0'; next++; }
+    while (*next == ' ') next++;
+
+    if (subcmd[0] == '\0') {
+        print_str("Usage:\n  export list\n  export add <path>\n  export rm <path>\n", 0x0F);
+        return;
+    }
+
+    if (str_eqq(subcmd, "list")) {
+        print_str("Current PATH:\n", 0x0B);
+        for (int i = 0; i < path_count; i++) {
+            print_str("  ", 0x0B);
+            print_str(path_dirs[i], 0x0B);
+            print_str("\n", 0x0B);
+        }
+    } else if (str_eqq(subcmd, "add")) {
+        if (next[0] == '\0') {
+            print_str("Usage: export add <path>\n", 0x0C);
+            return;
+        }
+        if (path_count >= MAX_PATH_DIRS) {
+            print_str("Error: PATH limit reached.\n", 0x0C);
+            return;
+        }
+        for (int i = 0; i < path_count; i++) {
+            if (str_eqq(path_dirs[i], next)) {
+                print_str("Path already exists.\n", 0x0C);
+                return;
+            }
+        }
+        // Add path
+        for (int i = 0; i < 64; i++) path_dirs[path_count][i] = 0;
+        strcpyy(path_dirs[path_count], next);
+        path_count++;
+        print_str("Path added and saved.\n", 0x0B);
+    } else if (str_eqq(subcmd, "rm")) {
+        if (next[0] == '\0') {
+            print_str("Usage: export rm <path>\n", 0x0C);
+            return;
+        }
+        int found_idx = -1;
+        for (int i = 0; i < path_count; i++) {
+            if (str_eqq(path_dirs[i], next)) {
+                found_idx = i;
+                break;
+            }
+        }
+        if (found_idx != -1) {
+            for (int i = found_idx; i < path_count - 1; i++) {
+                strcpyy(path_dirs[i], path_dirs[i+1]);
+            }
+            for (int i = 0; i < 64; i++) path_dirs[path_count-1][i] = 0;
+            path_count--;
+            print_str("Path removed and saved.\n", 0x0B);
+        } else {
+            print_str("Path not found.\n", 0x0C);
+        }
+    } else {
+        print_str("Unknown export command.\n", 0x0C);
+    }
+}
 // ==================== Command Processor ====================
 
 
@@ -849,7 +895,10 @@ static void process_command(char *cmd) {
         cmd_ps();
     } else if (str_startswithh(cmd, "kill ")) {
         cmd_kill(cmd + 5);
-    } else {
+    } else if (str_startswithh(cmd, "export ")) {
+        cmd_export(cmd + 7);
+    }
+    else {
         print_str("Unknown command: ", 0x0C);
         print_str(cmd, 0x0C);
         print_str("\nType 'help' for commands\n", 0x07);

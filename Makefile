@@ -38,6 +38,17 @@ debug: all
 
 all: build
 build: disk iso insert-user-apps 
+	genisoimage -R                   \
+		-b boot/grub/grub1         \
+		-no-emul-boot              \
+		-boot-load-size 4          \
+		-A os                      \
+		-input-charset utf8        \
+		-quiet                     \
+		-boot-info-table           \
+		-o $(OUTPUT_FOLDER)/$(ISO_NAME).iso \
+		$(OUTPUT_FOLDER)/iso
+	@rm -r $(OUTPUT_FOLDER)/iso/
 clean:
 	rm -rf *.o *.iso $(OUTPUT_FOLDER)/kernel
 # 	removes storage.bin
@@ -121,12 +132,12 @@ user-shell:
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
 
-insert-user-apps: inserter user-shell clock donut what
+insert-user-apps: inserter user-shell  
 	@echo Inserting user apps into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
-	@cd $(OUTPUT_FOLDER); ./inserter what 1 $(DISK_NAME).bin
-	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
-	@cd $(OUTPUT_FOLDER); ./inserter donut 1 $(DISK_NAME).bin
+# 	@cd $(OUTPUT_FOLDER); ./inserter what 1 $(DISK_NAME).bin
+# 	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
+# 	@cd $(OUTPUT_FOLDER); ./inserter donut 1 $(DISK_NAME).bin
 
 clock:
 	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
@@ -177,14 +188,3 @@ what:
 
 
 # TODO: Create ISO image
-	genisoimage -R                   \
-		-b boot/grub/grub1         \
-		-no-emul-boot              \
-		-boot-load-size 4          \
-		-A os                      \
-		-input-charset utf8        \
-		-quiet                     \
-		-boot-info-table           \
-		-o $(OUTPUT_FOLDER)/$(ISO_NAME).iso \
-		$(OUTPUT_FOLDER)/iso
-	@rm -r $(OUTPUT_FOLDER)/iso/
