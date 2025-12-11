@@ -528,7 +528,6 @@ static void cmd_cp(char *args) {
         print_str("cp: failed\n", 0x0C);
     }
 }
-
 static void cmd_mv(char *args) {
     char args_copy[256];
     strcpyy(args_copy, args);
@@ -549,6 +548,7 @@ static void cmd_mv(char *args) {
         return;
     }
 
+    // 1. BACA SOURCE FILE
     uint8_t buffer[2048];
     for (int i = 0; i < 2048; i++) buffer[i] = 0;
     
@@ -570,12 +570,45 @@ static void cmd_mv(char *args) {
     }
     
     uint32_t len = strlenn((char*)buffer);
-    struct EXT2DriverRequest write_req = {
-        .buf = buffer,
-        .buffer_size = len,
+
+    // 2. CEK DESTINATION (Apakah Direktori?)
+    struct EXT2DirectoryEntry d_entry;
+    struct EXT2DriverRequest check_req = {
+        .buf = &d_entry,
+        .buffer_size = sizeof(d_entry),
         .parent_inode = current_dir_inode,
         .name = d,
         .name_len = strlenn(d),
+        .is_directory = true
+    };
+    
+    // Hapus trailing slash sementara untuk pengecekan (misal "folder/" -> "folder")
+    int d_len = strlenn(d);
+    if (d_len > 0 && d[d_len-1] == '/') {
+        d[d_len-1] = '\0';
+        check_req.name_len--;
+    }
+
+    int8_t check_res = 0;
+    syscall(SYS_GET_DIR_ENTRY, (uint32_t)&check_req, (uint32_t)&check_res, 0);
+
+    uint32_t target_parent_inode = current_dir_inode;
+    char *target_name = d;
+
+    if (check_res == 0 && d_entry.file_type == EXT2_FT_DIR) {
+        target_parent_inode = d_entry.inode;
+        
+        target_name = s;
+        char *slash = strrchrr(s, '/');
+        if (slash) target_name = slash + 1;
+    } 
+
+    struct EXT2DriverRequest write_req = {
+        .buf = buffer,
+        .buffer_size = len,
+        .parent_inode = target_parent_inode,
+        .name = target_name,
+        .name_len = strlenn(target_name),
         .is_directory = false
     };
     
@@ -600,7 +633,7 @@ static void cmd_mv(char *args) {
     if (res == 0) {
         print_str("File moved\n", 0x0A);
     } else {
-        print_str("mv: failed to remove source\n", 0x0C);
+        print_str("mv: source removed failed (duplicate?)\n", 0x0E);
     }
 }
 
