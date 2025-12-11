@@ -27,12 +27,16 @@
 #define EXT2_FT_SYMLINK 7
 #define MAX_PATH_DIRS 8
 #define ROOT_INODE 1
+#define PATH_CFG_FILE "path.cfg"
+#define PATH_SAVE_FILE_LEN 8
 
 // Shell state
 static char cmd_buffer[256];
 static int cmd_index;
 static uint32_t current_dir_inode;
 static char current_path[256];
+static char path_dirs[MAX_PATH_DIRS][64];
+static int path_count = 0;
 
 struct EXT2DriverRequest
 {
@@ -354,9 +358,6 @@ static void cmd_cd(char *dirname) {
     int8_t result = 0;
     syscall(SYS_GET_DIR_ENTRY, (uint32_t)&req, (uint32_t)&result, 0);
     
-    print_str("cd lookup result: ", 0x07);
-    print_int(result, 0x07);
-    print_str("\n", 0x07);
     
     if (result != 0) {
         print_str("cd: no such directory: ", 0x0C);
@@ -686,33 +687,152 @@ void syscall_ps(struct ProcessInfo *buf, uint32_t max, int32_t *count) {
 }
 
 
-static void cmd_exec(char *filename) {
+static void save_path_config() {
+    // Format: path1\npath2\npath3
+    char buffer[1024];
+    int offset = 0;
+    for (int i = 0; i < path_count; i++) {
+        int len = strlenn(path_dirs[i]);
+        if (offset + len + 1 >= 1024) break;
+        
+        // Copy string manually to buffer
+        for(int j=0; j<len; j++) buffer[offset++] = path_dirs[i][j];
+        buffer[offset++] = '\n'; // Delimiter
+    }
+    if (offset > 0) buffer[offset-1] = '\0'; // Replace last \n with \0 for safety
+    else buffer[0] = '\0';
+
+    struct EXT2DriverRequest req = {
+        .buf = buffer,
+        .buffer_size = offset, // Write exact size
+        .parent_inode = ROOT_INODE,
+        .name = PATH_CFG_FILE,
+        .name_len = strlenn(PATH_CFG_FILE),
+        .is_directory = false
+    };
+    
+    int8_t res = 0;
+    syscall(SYS_WRITE, (uint32_t)&req, (uint32_t)&res, 0);
+}
+
+// Memuat daftar PATH dari file 'path.cfg'
+static void load_path_config() {
+    char buffer[1024];
+    for(int i=0; i<1024; i++) buffer[i] = 0;
+
+    struct EXT2DriverRequest req = {
+        .buf = buffer,
+        .buffer_size = sizeof(buffer),
+        .parent_inode = ROOT_INODE,
+        .name = PATH_CFG_FILE,
+        .name_len = strlenn(PATH_CFG_FILE),
+        .is_directory = false
+    };
+    
+    int8_t res = 0;
+    syscall(SYS_READ, (uint32_t)&req, (uint32_t)&res, 0);
+    
+    if (res == 0) { // Success reading
+        path_count = 0;
+        int buf_idx = 0;
+        int char_idx = 0;
+        
+        // Parse buffer split by '\n'
+        while (buffer[buf_idx] != 0 && path_count < MAX_PATH_DIRS && buf_idx < 1024) {
+            if (buffer[buf_idx] == '\n') {
+                path_dirs[path_count][char_idx] = '\0';
+                path_count++;
+                char_idx = 0;
+            } else {
+                path_dirs[path_count][char_idx++] = buffer[buf_idx];
+            }
+            buf_idx++;
+        }
+        // Handle last entry if no newline at very end
+        if (char_idx > 0 && path_count < MAX_PATH_DIRS) {
+             path_dirs[path_count][char_idx] = '\0';
+             path_count++;
+        }
+    }
+}
+
+// ==================== EXECUTION LOGIC (THE FIX) ====================
+
+// Helper: Mencoba resolve nama folder (misal "bin") di Root menjadi Inode
+static uint32_t resolve_root_dir_inode(char *dirname) {
+    if (dirname[0] == '\0' || (dirname[0] == '/' && dirname[1] == '\0')) {
+        return ROOT_INODE;
+    }
+
+    if (dirname[0] == '/') dirname++;
+
+    struct EXT2DirectoryEntry entry;
+    struct EXT2DriverRequest req = {
+        .buf = &entry,
+        .buffer_size = sizeof(entry),
+        .parent_inode = ROOT_INODE,
+        .name = dirname,
+        .name_len = strlenn(dirname),
+        .is_directory = true
+    };
+    
+    int8_t res = 0;
+    syscall(SYS_GET_DIR_ENTRY, (uint32_t)&req, (uint32_t)&res, 0);
+    
+    if (res == 0 && entry.file_type == EXT2_FT_DIR) {
+        return entry.inode;
+    }
+    return 0; // Not found
+}
+
+// Fungsi utama eksekusi program
+static int32_t execute_program(char *filename) {
+    struct EXT2DriverRequest req = {
+        .buf = (void*)0,
+        .name = filename,
+        .name_len = strlenn(filename),
+        .buffer_size = 0x100000, // 1MB Stack/Heap
+        .is_directory = false
+    };
+    int32_t ret_val = -1;
+
+    // 1. Coba di Current Working Directory (CWD)
+    req.parent_inode = current_dir_inode;
+    syscall(8, (uint32_t)&req, (uint32_t)&ret_val, 0);
+    
+    if (ret_val > 0) return ret_val; // Success in CWD
+
+    // 2. Jika gagal, coba cari di setiap direktori PATH
+    for (int i = 0; i < path_count; i++) {
+        // Resolve inode dari path (misal "/bin" -> inode X)
+        uint32_t path_inode = resolve_root_dir_inode(path_dirs[i]);
+        
+        if (path_inode != 0) {
+            req.parent_inode = path_inode;
+            syscall(8, (uint32_t)&req, (uint32_t)&ret_val, 0);
+            if (ret_val > 0) return ret_val; // Success in PATH
+        }
+    }
+
+    return -1; // Failed everywhere
+}
+
+// Wrapper untuk command `exec` explicit
+static void cmd_exec_wrapper(char *filename) {
     while (*filename == ' ') filename++;
     if (filename[0] == '\0') {
         print_str("exec: missing filename\n", 0x0C);
         return;
     }
     
-    struct EXT2DriverRequest req = {
-        .buf = (void*)0, // Kernel ignores this for user processes usually, or calculates it
-        .name = filename,
-        .name_len = strlenn(filename),
-        .buffer_size = 0, // Should be file size, but if Kernel loads it, Kernel might calc it
-        .parent_inode = current_dir_inode,
-        .is_directory = false
-    };
-
-    req.buffer_size = 0x100000; 
-
-    int32_t ret_val = 0;
-    syscall_exec(&req, &ret_val);
-
-    if (ret_val > 0) {
+    int32_t pid = execute_program(filename);
+    
+    if (pid > 0) {
         print_str("Process created with PID ", 0x0A);
-        print_int(ret_val, 0x0A);
+        print_int(pid, 0x0A);
         print_str("\n", 0x0A);
     } else {
-        print_str("exec: failed to create process\n", 0x0C);
+        print_str("exec: command not found (in CWD or PATH)\n", 0x0C);
     }
 }
 static void cmd_ps(void) {
@@ -770,86 +890,49 @@ static void cmd_kill(char *pid_str) {
     int32_t res = 0;
     syscall_kill(pid, &res);
     
-    // Note: process_terminate_by_pid in your kernel code returns 0 on success
-    // but your provided snippet actually returns void or -1? 
-    // Check your kernel return type. Your snippet had int32_t.
+
     
     print_str("Kill signal sent to PID ", 0x0A);
     print_int(pid, 0x0A);
     print_str("\n", 0x0A);
 }
 
-// Place these at the top or in a suitable header
-static char path_dirs[MAX_PATH_DIRS][64];
-static int path_count = 0;
+
 static void cmd_export(char *args) {
-    // Split args into tokens
     while (*args == ' ') args++;
     char *subcmd = args;
     char *next = args;
     while (*next && *next != ' ') next++;
-    if (*next) { *next = '\0'; next++; }
+    if (*next) { *next = 0; next++; }
     while (*next == ' ') next++;
-
-    if (subcmd[0] == '\0') {
-        print_str("Usage:\n  export list\n  export add <path>\n  export rm <path>\n", 0x0F);
-        return;
-    }
 
     if (str_eqq(subcmd, "list")) {
         print_str("Current PATH:\n", 0x0B);
-        for (int i = 0; i < path_count; i++) {
-            print_str("  ", 0x0B);
-            print_str(path_dirs[i], 0x0B);
-            print_str("\n", 0x0B);
+        for(int i=0; i<path_count; i++) {
+            print_str("  ", 0x0B); print_str(path_dirs[i], 0x0F); print_str("\n", 0x0F);
         }
     } else if (str_eqq(subcmd, "add")) {
-        if (next[0] == '\0') {
-            print_str("Usage: export add <path>\n", 0x0C);
-            return;
-        }
-        if (path_count >= MAX_PATH_DIRS) {
-            print_str("Error: PATH limit reached.\n", 0x0C);
-            return;
-        }
-        for (int i = 0; i < path_count; i++) {
-            if (str_eqq(path_dirs[i], next)) {
-                print_str("Path already exists.\n", 0x0C);
-                return;
-            }
-        }
-        // Add path
-        for (int i = 0; i < 64; i++) path_dirs[path_count][i] = 0;
+        if (next[0] == 0) return;
+        if (path_count >= MAX_PATH_DIRS) { print_str("Full\n", 0x0C); return; }
+        for(int i=0; i<64; i++) path_dirs[path_count][i] = 0;
         strcpyy(path_dirs[path_count], next);
         path_count++;
-        print_str("Path added and saved.\n", 0x0B);
+        save_path_config(); // SAVE PERMANENTLY
+        print_str("Path added & saved.\n", 0x0A);
     } else if (str_eqq(subcmd, "rm")) {
-        if (next[0] == '\0') {
-            print_str("Usage: export rm <path>\n", 0x0C);
-            return;
-        }
-        int found_idx = -1;
-        for (int i = 0; i < path_count; i++) {
-            if (str_eqq(path_dirs[i], next)) {
-                found_idx = i;
-                break;
-            }
-        }
-        if (found_idx != -1) {
-            for (int i = found_idx; i < path_count - 1; i++) {
-                strcpyy(path_dirs[i], path_dirs[i+1]);
-            }
-            for (int i = 0; i < 64; i++) path_dirs[path_count-1][i] = 0;
+        int idx = -1;
+        for(int i=0; i<path_count; i++) if (str_eqq(path_dirs[i], next)) idx=i;
+        if (idx != -1) {
+            for(int i=idx; i<path_count-1; i++) strcpyy(path_dirs[i], path_dirs[i+1]);
             path_count--;
-            print_str("Path removed and saved.\n", 0x0B);
-        } else {
-            print_str("Path not found.\n", 0x0C);
-        }
+            save_path_config(); // SAVE PERMANENTLY
+            print_str("Path removed.\n", 0x0A);
+        } else print_str("Not found.\n", 0x0C);
     } else {
-        print_str("Unknown export command.\n", 0x0C);
+        print_str("Usage: export list|add|rm <path>\n", 0x0F);
     }
 }
-// ==================== Command Processor ====================
+
 
 
 static void process_command(char *cmd) {
@@ -890,13 +973,14 @@ static void process_command(char *cmd) {
     } else if (str_startswithh(cmd, "touch ")) {
         cmd_touch(cmd + 6);
     } else if (str_startswithh(cmd, "exec ")) {
-        cmd_exec(cmd + 5);
+        cmd_exec_wrapper(cmd + 5);
     } else if (str_eqq(cmd, "ps")) {
         cmd_ps();
     } else if (str_startswithh(cmd, "kill ")) {
         cmd_kill(cmd + 5);
     } else if (str_startswithh(cmd, "export ")) {
         cmd_export(cmd + 7);
+<<<<<<< Updated upstream
     } else if (str_startswithh(cmd, "clock")){
         // exec clock with relative dir 
         cmd_exec("clock");
@@ -904,11 +988,33 @@ static void process_command(char *cmd) {
         cmd_exec("what");
     } else if (str_startswithh(cmd, "hello")){
         cmd_exec("hello");
+    } else if (str_startswithh(cmd, "axelf")){
+        cmd_exec("axelf");
+    } else if (str_startswithh(cmd, "birthday")){
+        cmd_exec("birthday");
+=======
+    // } else if (str_startswithh(cmd, "clock")){
+    //     // exec clock with relative dir 
+    //     cmd_exec("clock");
+    // } else if (str_startswithh(cmd, "badapple")){
+    //     cmd_exec("what");
+    // } else if (str_startswithh(cmd, "hello")){
+    //     cmd_exec("hello");
+>>>>>>> Stashed changes
     }
     else {
-        print_str("Unknown command: ", 0x0C);
-        print_str(cmd, 0x0C);
-        print_str("\nType 'help' for commands\n", 0x07);
+        int32_t pid = execute_program(cmd);
+        
+        if (pid > 0) {
+            print_str("Program started (PID ", 0x0A);
+            print_int(pid, 0x0A);
+            print_str(")\n", 0x0A);
+        } else {
+            // Jika gagal execute, BARU print error
+            print_str("Unknown command: ", 0x0C);
+            print_str(cmd, 0x0C);
+            print_str("\n", 0x0C);
+        }
     }
 }
 
@@ -919,7 +1025,7 @@ int main(void) {
     current_dir_inode = ROOT_INODE;
     current_path[0] = '/';
     current_path[1] = '\0';
-    
+    load_path_config();    
     print_str("Welcome to OS Shell\n", 0x0E);
     print_str("Type 'help' for a list of commands\n", 0x0E);
     

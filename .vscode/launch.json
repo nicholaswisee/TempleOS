@@ -1,42 +1,60 @@
 {
-    "version": "0.2.0",
-    "configurations": [
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug Kernel (Attach to QEMU)",
+      "type": "cppdbg",
+      "request": "attach",
+
+      // 1. Pastikan ini adalah GDB cross-compiler Anda
+      "miDebuggerPath": "${env:HOME}/tools/crc/bin/i686-elf-gdb",
+
+      // 2. Path ke file ELF (bukan .iso atau .bin)
+      "program": "${workspaceRoot}/bin/kernel",
+
+      // 3. Alamat server GDB QEMU
+      "miDebuggerServerAddress": "localhost:1234",
+
+      // 4. Diperlukan untuk mode remote QEMU
+      "useExtendedRemote": true,
+
+      "MIMode": "gdb",
+      "cwd": "${workspaceFolder}",
+      "setupCommands": [
         {
-            "name": "Kernel",
-            "type": "cppdbg",
-            "request": "launch",
-            "program": "${workspaceRoot}/bin/kernel",
-            "args": [],
-            "stopAtEntry": false,
-            "cwd": "${workspaceFolder}",
-            "environment": [],
-            "externalConsole": false,
-            "MIMode": "gdb",
-            "setupCommands": [
-                {
-                    "description": "Enable pretty-printing for gdb",
-                    "text": "-enable-pretty-printing",
-                    "ignoreFailures": true
-                }
-            ],
-            "preLaunchTask": "Launch QEMU",
-            "postDebugTask": "Exit QEMU",
-            "targetArchitecture": "x86",
-            "customLaunchSetupCommands": [
-                {
-                    "text": "target remote localhost:1234",
-                    "description": "Connect to QEMU remote debugger"
-                },
-                {
-                    "text": "symbol-file kernel",
-                    "description": "Get kernel symbols"
-                },
-                {
-                    "text": "set output-radix 16",
-                    "description": "Use hexadecimal output"
-                }
-            ],
-            "avoidWindowsConsoleRedirection": true
+          "description": "Enable pretty-printing for gdb",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        },
+        {
+          "text": "set output-radix 16",
+          "description": "Use hexadecimal output"
         }
-    ]
+      ]
+    },
+    {
+      "name": "Inserter",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/bin/inserter",
+      "args": ["shell", "1", "storage.bin"],
+      "stopAtEntry": false,
+      "cwd": "${workspaceFolder}/bin",
+      "environment": [],
+      "preLaunchTask": "Build Inserter",
+      "externalConsole": false,
+      "MIMode": "gdb",
+      "setupCommands": [
+        {
+          "description": "Enable pretty-printing for gdb",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        },
+        {
+          "text": "set output-radix 16",
+          "description": "Use hexadecimal output"
+        }
+      ]
+    }
+  ]
 }
