@@ -30,7 +30,7 @@ run:
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
 		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M; \
 	fi
-	@qemu-system-i386 -audiodev sdl,id=speaker -machine pcspk-audiodev=speaker \
+	@qemu-system-i386 -audiodev wav,id=speaker -machine pcspk-audiodev=speaker \
 		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
 		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso 
 

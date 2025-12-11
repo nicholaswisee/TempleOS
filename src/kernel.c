@@ -54,7 +54,7 @@ void kernel_setup(void) {
         .buf                   = (void*) 0x0,
         .name                  = "shell",
         .parent_inode          = 1,
-        .buffer_size           = 0x3000,
+        .buffer_size           = 0x4000,
         .name_len              = 5,
         .is_directory          = false,  // Make sure this is set!
     };
