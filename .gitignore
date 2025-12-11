@@ -1,3 +1,5 @@
 .kit/
 .vscode/
 *.o
+src/loop.c
+bin/
