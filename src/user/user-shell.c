@@ -904,6 +904,10 @@ static void process_command(char *cmd) {
         cmd_exec("what");
     } else if (str_startswithh(cmd, "hello")){
         cmd_exec("hello");
+    } else if (str_startswithh(cmd, "axelf")){
+        cmd_exec("axelf");
+    } else if (str_startswithh(cmd, "birthday")){
+        cmd_exec("birthday");
     }
     else {
         print_str("Unknown command: ", 0x0C);

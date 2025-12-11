@@ -13,6 +13,7 @@
 #include "header/memory/paging.h"
 #include "header/process/process.h"
 #include "header/process/scheduler.h"
+#include "header/driver/speaker.h"
 
 void kernel_setup(void) {
     uint32_t esp;

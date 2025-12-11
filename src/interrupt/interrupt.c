@@ -7,6 +7,7 @@
 #include "header/process/process.h"
 #include "header/driver/cmos.h"
 #include "header/process/scheduler.h"
+#include "header/driver/speaker.h"
 
 
 void syscall_handler(struct InterruptFrame frame) {
@@ -142,6 +143,25 @@ void syscall_handler(struct InterruptFrame frame) {
             uint8_t pos = (uint8_t) frame.cpu.general.ecx;
             uint8_t row = (uint8_t) frame.cpu.general.edx;
             framebuffer_write(row, pos, c, 0x0F, 0);
+            break;
+        }
+        case 70: // SYS_SPEAKER_PLAY
+        {
+            uint32_t frequency = frame.cpu.general.ebx;
+            speaker_play_tone(frequency);
+            *((int8_t *)frame.cpu.general.ecx) = 0;
+            break;
+        }
+        case 71: // SYS_SPEAKER_STOP
+        {
+            speaker_stop();
+            *((int8_t *)frame.cpu.general.ecx) = 0;
+            break;
+        }
+        case 72: // SYS_SPEAKER_BEEP
+        {
+            speaker_beep();
+            *((int8_t *)frame.cpu.general.ecx) = 0;
             break;
         }
     }
