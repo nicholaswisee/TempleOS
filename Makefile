@@ -3,8 +3,11 @@ export PATH:=$(PREFIX)/bin:$(PATH)
 
 # Compiler & linker
 ASM           = nasm
-LIN           = ld
-CC            = gcc
+LIN           = i686-elf-ld
+CC            = i686-elf-gcc
+# LIN = ld 
+# CC = gcc
+# UNCOMMENT AND COMMENT IF YOU'RE NOT IN FAZA'S SYSTEM
 
 # Directory
 SOURCE_FOLDER = src
@@ -27,7 +30,7 @@ run:
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
 		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M; \
 	fi
-	@qemu-system-i386 -audiodev pa,id=speaker -machine pcspk-audiodev=speaker \
+	@qemu-system-i386 -audiodev wav,id=speaker -machine pcspk-audiodev=speaker \
 		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
 		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso 
 
@@ -136,7 +139,7 @@ user-shell:
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
 
-insert-user-apps: inserter user-shell what clock donut axelf
+insert-user-apps: inserter user-shell what clock donut axelf 
 	@echo Inserting user apps into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter what 1 $(DISK_NAME).bin
@@ -197,7 +200,6 @@ axelf:
 	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
         crt0.o axelf.o user-syscall.o -o $(OUTPUT_FOLDER)/axelf
 	@rm -f *.o
-
 
 
 # TODO: Create ISO image
