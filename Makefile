@@ -21,17 +21,17 @@ LFLAGS        = -T $(SOURCE_FOLDER)/linker.ld -melf_i386
 DISK_NAME = storage
 
 disk: 
-	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
+	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M
 
 run: 
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
-		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M; \
+		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M; \
 	fi
 	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso 
 
 debug: all
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
-		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M; \
+		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M; \
 	fi
 	@echo "RUNNING IN GDB"
 	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso -s -S
