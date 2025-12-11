@@ -1,3 +1,4 @@
 .kit/
+compile_flags.txt
 .vscode/
 *.o

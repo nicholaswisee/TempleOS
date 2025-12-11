@@ -10,7 +10,7 @@
 
 
 void syscall_handler(struct InterruptFrame frame) {
-    framebuffer_write(24, 79, '0' + frame.cpu.general.eax, 0x0E, 0);
+    // framebuffer_write(24, 79, '0' + frame.cpu.general.eax, 0x0E, 0);
  
     switch (frame.cpu.general.eax) {
         case 0:  // SYS_READ - read file
@@ -140,7 +140,8 @@ void syscall_handler(struct InterruptFrame frame) {
         {
             char c = (char) frame.cpu.general.ebx;
             uint8_t pos = (uint8_t) frame.cpu.general.ecx;
-            framebuffer_write(0, pos, c, 0x0F, 0);
+            uint8_t row = (uint8_t) frame.cpu.general.edx;
+            framebuffer_write(row, pos, c, 0x0F, 0);
             break;
         }
     }
