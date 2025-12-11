@@ -3,8 +3,8 @@ export PATH:=$(PREFIX)/bin:$(PATH)
 
 # Compiler & linker
 ASM           = nasm
-LIN           = i686-elf-ld
-CC            = i686-elf-gcc
+LIN           = ld
+CC            = gcc
 
 # Directory
 SOURCE_FOLDER = src
@@ -27,7 +27,9 @@ run:
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
 		qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M; \
 	fi
-	@qemu-system-i386 -drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk -cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso 
+	@qemu-system-i386 -audiodev pa,id=speaker -machine pcspk-audiodev=speaker \
+		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
+		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso 
 
 debug: all
 	@if [ ! -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin ]; then \
@@ -81,6 +83,7 @@ kernel:
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/keyboard.c -o $(OUTPUT_FOLDER)/keyboard.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/driver/disk.c -o $(OUTPUT_FOLDER)/disk.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/driver/cmos.c -o $(OUTPUT_FOLDER)/cmos.o
+	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/driver/speaker.c -o $(OUTPUT_FOLDER)/speaker.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/filesystem/ext2.c -o $(OUTPUT_FOLDER)/ext2.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/stdlib/string.c -o $(OUTPUT_FOLDER)/string.o
 	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/memory/paging.c -o $(OUTPUT_FOLDER)/paging.o
@@ -101,6 +104,7 @@ kernel:
 		$(OUTPUT_FOLDER)/keyboard.o \
 		$(OUTPUT_FOLDER)/disk.o \
 		$(OUTPUT_FOLDER)/cmos.o \
+		$(OUTPUT_FOLDER)/speaker.o \
 		$(OUTPUT_FOLDER)/ext2.o \
 		$(OUTPUT_FOLDER)/string.o \
 		$(OUTPUT_FOLDER)/paging.o \
@@ -132,12 +136,14 @@ user-shell:
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
 
-insert-user-apps: inserter user-shell what clock donut
+insert-user-apps: inserter user-shell what clock donut axelf birthday
 	@echo Inserting user apps into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter what 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter donut 1 $(DISK_NAME).bin
+	@cd $(OUTPUT_FOLDER); ./inserter axelf 1 $(DISK_NAME).bin
+	@cd $(OUTPUT_FOLDER); ./inserter birthday 1 $(DISK_NAME).bin
 
 clock:
 	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
@@ -183,6 +189,22 @@ what:
 	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
 	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
         crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
+	@rm -f *.o
+
+axelf:
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/axelf.c -o axelf.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
+        crt0.o axelf.o user-syscall.o -o $(OUTPUT_FOLDER)/axelf
+	@rm -f *.o
+
+birthday:
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/birthday.c -o birthday.o
+	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
+        crt0.o birthday.o user-syscall.o -o $(OUTPUT_FOLDER)/birthday
 	@rm -f *.o
 
 # TODO: Create ISO image
