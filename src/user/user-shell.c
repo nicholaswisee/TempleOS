@@ -980,19 +980,6 @@ static void process_command(char *cmd) {
         cmd_kill(cmd + 5);
     } else if (str_startswithh(cmd, "export ")) {
         cmd_export(cmd + 7);
-<<<<<<< Updated upstream
-    } else if (str_startswithh(cmd, "clock")){
-        // exec clock with relative dir 
-        cmd_exec("clock");
-    } else if (str_startswithh(cmd, "badapple")){
-        cmd_exec("what");
-    } else if (str_startswithh(cmd, "hello")){
-        cmd_exec("hello");
-    } else if (str_startswithh(cmd, "axelf")){
-        cmd_exec("axelf");
-    } else if (str_startswithh(cmd, "birthday")){
-        cmd_exec("birthday");
-=======
     // } else if (str_startswithh(cmd, "clock")){
     //     // exec clock with relative dir 
     //     cmd_exec("clock");
@@ -1000,7 +987,6 @@ static void process_command(char *cmd) {
     //     cmd_exec("what");
     // } else if (str_startswithh(cmd, "hello")){
     //     cmd_exec("hello");
->>>>>>> Stashed changes
     }
     else {
         int32_t pid = execute_program(cmd);
@@ -1010,7 +996,6 @@ static void process_command(char *cmd) {
             print_int(pid, 0x0A);
             print_str(")\n", 0x0A);
         } else {
-            // Jika gagal execute, BARU print error
             print_str("Unknown command: ", 0x0C);
             print_str(cmd, 0x0C);
             print_str("\n", 0x0C);
