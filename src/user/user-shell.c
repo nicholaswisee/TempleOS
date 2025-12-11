@@ -425,7 +425,7 @@ static void cmd_touch(char *filename) {
         return;
     }
     
-    char *content = "NICHOLAS WISE GAYYY WKKWKWKWKWK";
+    char *content = "test";
     struct EXT2DriverRequest req = {
         .buf = content,
         .buffer_size = strlenn(content),
@@ -864,8 +864,6 @@ static void cmd_exec_wrapper(char *filename) {
     int32_t pid = execute_program(filename);
     
     if (pid > 0) {
-        print_str("Process created with PID ", 0x0A);
-        print_int(pid, 0x0A);
         print_str("\n", 0x0A);
     } else {
         print_str("exec: command not found (in CWD or PATH)\n", 0x0C);
@@ -1133,9 +1131,7 @@ static void process_command(char *cmd) {
         int32_t pid = execute_program(cmd);
         
         if (pid > 0) {
-            print_str("Program started (PID ", 0x0A);
-            print_int(pid, 0x0A);
-            print_str(")\n", 0x0A);
+            print_str("\n", 0x0A);
         } else {
             print_str("Unknown command: ", 0x0C);
             print_str(cmd, 0x0C);
