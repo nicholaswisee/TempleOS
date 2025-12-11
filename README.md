@@ -161,7 +161,7 @@ _"Just a neat rock, immortalized in silicon."_
     
     "Most top CS universities (MIT, Stanford, CMU, Berkeley) make students modify an OS, not build one from scratch. They give you comfy training wheels like xv6, PintOS, or Nachos, where bootloaders, drivers, paging, schedulers, and user mode are already done. Meanwhile at ITB? IF2130 basically tosses you into the OSDev wilderness with a stick, a wish, and a GRUB bootloader, and says “good luck, hero.” You write your own GDT, IDT, paging, filesystem, scheduler, multitasking, interrupts — the whole thing. So compared to top CS unis, IF2130 is way more hardcore, way more low-level, and way closer to building a real kernel… which is both terrifying and kind of badass."
 
-- **Narendra Dharma Wistara M** (13524027)
+- **Narendra Dharma Wistara M** (13524044)
 
     "I am your saviour. Again-again me the champion. Sorry if my contribution doesn’t make my friend’s personal burden lighter."
 
