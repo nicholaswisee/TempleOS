@@ -139,13 +139,18 @@ user-shell:
 	@echo Linking object shell object files and generate flat binary...
 	@size --target=binary $(OUTPUT_FOLDER)/shell
 
-insert-user-apps: inserter user-shell what clock donut axelf 
+bad_apple_txt:
+	@cp $(SOURCE_FOLDER)/user/bad_apple.txt $(OUTPUT_FOLDER)/bad_apple.txt
+
+insert-user-apps: inserter user-shell what clock donut axelf bad_apple_txt
 	@echo Inserting user apps into root directory...
 	@cd $(OUTPUT_FOLDER); ./inserter shell 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter what 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter clock 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter donut 1 $(DISK_NAME).bin
 	@cd $(OUTPUT_FOLDER); ./inserter axelf 1 $(DISK_NAME).bin
+	@cd $(OUTPUT_FOLDER); ./inserter bad_apple.txt 1 $(DISK_NAME).bin
+
 
 clock:
 	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
@@ -190,7 +195,7 @@ what:
 	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/what.c -o what.o
 	@$(CC)  $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user/user-syscall.c -o user-syscall.o
 	@$(LIN) -T $(SOURCE_FOLDER)/user/user-linker.ld -melf_i386 --oformat=binary \
-        crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
+		crt0.o what.o user-syscall.o -o $(OUTPUT_FOLDER)/what
 	@rm -f *.o
 
 axelf:
