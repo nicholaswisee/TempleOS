@@ -1,4 +1,5 @@
 .kit/
+compile_flags.txt
 .vscode/
 *.o
 src/loop.c
