@@ -62,6 +62,7 @@ Sistem Operasi ini memiliki fitur-fitur teknis berikut yang telah diimplementasi
 - **Keyboard Driver:** Input driver berbasis interupsi untuk keyboard PS/2.
 - **Framebuffer/VGA Driver:** Output tampilan teks (80x25 / mode grafis sesuai konfigurasi) dengan dukungan warna.
 - **Disk Driver:** Driver ATA/PIO untuk membaca dan menulis ke disk image.
+- **Speaker Driver:** Driver PC Speaker menggunakan PIT Channel 2 untuk memutar nada dan melodi dengan kontrol frekuensi.
 
 ### 6. User Programs
 
@@ -70,6 +71,7 @@ Sistem Operasi ini memiliki fitur-fitur teknis berikut yang telah diimplementasi
   - `clock`: Menampilkan waktu sistem.
   - `donut`: Program animasi ASCII "spinning donut".
   - `what`: Program misterius untuk demonstrasi eksekusi.
+  - `axelf`: Memainkan lagu Axel F melalui PC Speaker.
 
 ## 🛠️ Dependencies
 
@@ -148,4 +150,21 @@ _"Just a neat rock, immortalized in silicon."_
 ## Final Words from devs
 
 - **Aufa Rienaldifaza Ahmad** (13524027)
-  maybe if i hadn't procrastinated this project i could've done so much sbetter. JPEGMAFIA once said his critically acclaimed album was disappointing. I named this one jPEG.
+
+    "maybe if i hadn't procrastinated this project i could've done so much sbetter. JPEGMAFIA once said his critically acclaimed album was disappointing. I named this one jPEG."
+
+- **Samuelson Dharmawan Tanuraharja** (13524001)
+
+    "I am an Operating System Engineer at Microsoft working on the evolution of the Windows platform. My focus is on system architecture, performance engineering, and kernel-level reliability, building core components that support millions of devices worldwide. I work across teams to enhance Windows scalability, strengthen security foundations, and improve the overall developer and end-user experience."
+
+- **Nicholas Wise Saragih Sumbayak** (13524027)
+    "Most top CS universities (MIT, Stanford, CMU, Berkeley) make students modify an OS, not build one from scratch. They give you comfy training wheels like xv6, PintOS, or Nachos, where bootloaders, drivers, paging, schedulers, and user mode are already done. Meanwhile at ITB? IF2130 basically tosses you into the OSDev wilderness with a stick, a wish, and a GRUB bootloader, and says “good luck, hero.” You write your own GDT, IDT, paging, filesystem, scheduler, multitasking, interrupts — the whole thing. So compared to top CS unis, IF2130 is way more hardcore, way more low-level, and way closer to building a real kernel… which is both terrifying and kind of badass."
+
+- **Narendra Dharma Wistara M** (13524027)
+
+    "I am your saviour. Again-again me the champion. Sorry if my contribution doesn’t make my friend’s personal burden lighter."
+
+# Extras
+
+Small proof of concept for Bad Apple ^^:
+https://drive.google.com/file/d/1uwEUs8hgLv_qBP22C8DSQmz5IXI_fqwb/view?usp=sharing

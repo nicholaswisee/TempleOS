@@ -1020,7 +1020,6 @@ static void cmd_badapple() {
     sleep_frames(5);
 
     while (cursor < len && is_running) {
-        print_str("Starting Bad WOIIIIIIIIII NAJING Apple...\n", 0x0A);
 
         char key = 0;
         syscall(SYS_GET_KEYBOARD, (uint32_t)&key, 0, 0);
