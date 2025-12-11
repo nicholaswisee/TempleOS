@@ -14,6 +14,10 @@
 #define SYS_GET_DIR_ENTRY 11
 #define SYS_GET_TIME 64
 #define SYS_SHOW_CLOCK 69
+#define SYS_SPEAKER_PLAY 70
+#define SYS_SPEAKER_STOP 71
+#define SYS_SPEAKER_BEEP 72
+
 
 
 
