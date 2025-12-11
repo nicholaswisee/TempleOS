@@ -131,6 +131,18 @@ void syscall_handler(struct InterruptFrame frame) {
             scheduler_switch_to_next_process();
             break;
         }
+        case 62: // SYS_HALT_MACHINE
+        {
+            __asm__ volatile (
+                "outw %%ax, %%dx"
+                : 
+                : "a" (0x2000), "d" (0x604) 
+                : "memory" 
+            );
+
+            while (1) __asm__ volatile("hlt");
+            break;
+        }
         case 64: // SYS_GET_TIME
         {
             struct CMOSTime* time = (struct CMOSTime*) frame.cpu.general.ebx;

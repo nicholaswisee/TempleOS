@@ -1071,6 +1071,89 @@ static void cmd_badapple() {
     print_str("Bad Apple ended.\n", 0x0E);
 }
 
+static void anim_sleep(int amount) {
+    for (volatile int i = 0; i < amount * 100000; i++);
+}
+
+static void anim_boot(void) {
+    clear_screen();
+    
+    // Position roughly center
+    for(int i=0; i<10; i++) print_char('\n', 0x0F);
+    
+    print_str("          OS KERNEL v1.0\n", 0x0F); 
+    print_str("          SYSTEM BOOT SEQUENCE INITIATED...\n", 0x0A); // Light Green
+    print_str("          [", 0x0F);
+    
+    for (int i = 0; i < 40; i++) {
+        print_char(0xDB, 0x0E); 
+        anim_sleep(100); 
+    }
+    
+    print_str("]", 0x0F);
+    anim_sleep(60); 
+    
+    print_str("\n\n          > Mount VFS... OK", 0x07);
+    anim_sleep(1000); 
+    print_str("\n          > Load Shell... OK", 0x07);
+    anim_sleep(1000); 
+    print_str("\n          > Initializing User Space... OK", 0x07);
+    anim_sleep(1000); 
+    
+    clear_screen();
+}
+
+#define SYS_SET_CURSOR 12 
+
+static void anim_shutdown(void) {
+    clear_screen();
+    
+    // Header
+    // Posisikan kursor di tengah layar atas (misal Baris 5, Kolom 20)
+    syscall(SYS_SET_CURSOR, 5, 20, 0);
+    print_str("SHUTDOWN SEQUENCE IN PROGRESS...", 0x0E); // Yellow
+
+    // 1. Status: Menghentikan Proses User
+    syscall(SYS_SET_CURSOR, 8, 20, 0);
+    print_str("[1/3] Stopping User Processes...", 0x07); // Light Gray
+    anim_sleep(1000); // Jeda
+
+    // Bar Kemajuan Sederhana (Dots)
+    syscall(SYS_SET_CURSOR, 9, 20, 0);
+    for (int i = 0; i < 15; i++) {
+        print_char('.', 0x0F);
+        anim_sleep(100); 
+    }
+
+    // 2. Status: Flush Filesystem
+    syscall(SYS_SET_CURSOR, 11, 20, 0);
+    print_str("[2/3] Flushing Filesystem Buffers...", 0x07);
+    anim_sleep(100); // Jeda
+
+    // Bar Kemajuan (Block Char)
+    syscall(SYS_SET_CURSOR, 12, 20, 0);
+    print_char('[', 0x0F);
+    for (int i = 0; i < 25; i++) {
+        print_char(0xDB, 0x0C); // Red Block Character
+        anim_sleep(100); 
+    }
+    print_char(']', 0x0F);
+
+
+    // 3. Status: Halt
+    syscall(SYS_SET_CURSOR, 14, 20, 0);
+    print_str("[3/3] System Halt Triggered.", 0x0C); // Light Red
+    anim_sleep(1000); // Jeda panjang sebelum exit
+
+    // Final Halt Message
+    clear_screen();
+    syscall(SYS_SET_CURSOR, 12, 35, 0); 
+    print_str("SYSTEM HALTED", 0x08); // Dark Grey
+    
+    // Call Exit Syscall
+    syscall(62, 0, 0, 0);
+}
+
 /*AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA */
 
 
@@ -1126,6 +1209,8 @@ static void process_command(char *cmd) {
         cmd_badapple();
     // } else if (str_startswithh(cmd, "hello")){
     //     cmd_exec("hello");
+    }else if (str_eqq(cmd, "exit")) { 
+        anim_shutdown();
     }
     else {
         int32_t pid = execute_program(cmd);
@@ -1143,12 +1228,13 @@ static void process_command(char *cmd) {
 // ==================== Main Entry ====================
 
 int main(void) {
+    anim_boot();
     cmd_index = 0;
     current_dir_inode = ROOT_INODE;
     current_path[0] = '/';
     current_path[1] = '\0';
     load_path_config();    
-    print_str("Welcome to OS Shell\n", 0x0E);
+    print_str("TempleOS; Made in God's own language.\n", 0x0E);
     print_str("Type 'help' for a list of commands\n", 0x0E);
     
     syscall_activate_keyboard();
