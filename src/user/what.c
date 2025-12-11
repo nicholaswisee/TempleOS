@@ -1,113 +1,105 @@
 #include <stdint.h>
 #include <stdbool.h>
-#include "badapple_data.h"  
 
-#define SYS_PUTCHAR       5
-#define SYS_PUTSTRING     6
-#define SYS_GET_KEYBOARD  4
-#define SYS_CLS           12
-#define SYS_YIELD         61
+// Syscalls
+void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx);
 
-#define BIOS_WHITE        0x0F
-#define BIOS_BLACK        0x00
-#define BIOS_LIGHT_GREEN  0x0A
+// Request Struct
+struct EXT2DriverRequest {
+    void *buf;
+    char *name;
+    uint32_t name_len;
+    uint32_t parent_inode;
+    uint32_t buffer_size;
+    uint32_t is_directory;
+};
 
-static int strlenn(const char *s) { 
-    int l=0; while(s[l]) l++; return l; 
+// BUFFER BESAR (2 MB) untuk menampung seluruh video
+// Disimpan di global variable agar masuk segmen BSS
+static uint8_t video_buffer[2 * 1024 * 1024]; 
+static char frame_buffer[2001]; // 80x25 + null
+
+void my_memset(void *ptr, int val, int n) {
+    uint8_t *p = ptr; while(n--) *p++ = val;
 }
 
-static void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
-    __asm__ volatile("int $0x30" : : "a"(eax), "b"(ebx), "c"(ecx), "d"(edx) : "memory");
+void delay_loop() {
+    for(volatile int i=0; i<10000000; i++); // Atur kecepatan di sini
 }
 
-static void print_str(const char *str, uint8_t color) {
-    syscall(SYS_PUTSTRING, (uint32_t)str, (uint32_t)strlenn(str), color);
-}
+int main() {
+    struct EXT2DriverRequest req;
+    my_memset(&req, 0, sizeof(req));
+    
+    char *fname = "bad_apple.txt"; 
+    
+    req.buf = video_buffer;
+    req.name = fname;
+    req.name_len = 13; // Panjang "bad_apple.txt"
+    req.parent_inode = 1; // Biasanya Root Inode di TempleOS adalah 1
+    req.buffer_size = sizeof(video_buffer);
+    req.is_directory = 0;
 
-static void print_char(char c, uint8_t color) {
-    syscall(SYS_PUTCHAR, (uint32_t)c, (uint32_t)color, 0);
-}
+    // 1. Baca File
+    syscall(6, (uint32_t)"Loading...\n", 11, 0xF);
+    int ret = 0;
+    syscall(0, (uint32_t)&req, (uint32_t)&ret, 0); // Syscall Read
 
-static void clear_screen(void) {
-    syscall(SYS_CLS, 0, 0, 0);
-}
-
-static void get_key(char *c) {
-    syscall(SYS_GET_KEYBOARD, (uint32_t)c, 0, 0);
-}
-
-static void yield(void) {
-    syscall(SYS_YIELD, 0, 0, 0);
-}
-
-static void delay_ms(int ms) {
-    int yields = ms / 10;
-    if (yields < 1) yields = 1;
-    for (int i = 0; i < yields; i++) yield();
-}
-
-int main(void) {
-    print_str("Bad Apple Player (Embedded)\n", BIOS_LIGHT_GREEN);
-    print_str("Press any key to start...\n", BIOS_LIGHT_GREEN);
-
-    char key = 0;
-    while (key == 0) {
-        get_key(&key);
-        yield();
+    if(ret != 0) {
+        syscall(6, (uint32_t)"Gagal baca file!\n", 17, 0xC);
+        return 1;
     }
 
-    print_str("Starting playback...\n", BIOS_LIGHT_GREEN);
-    delay_ms(1000);
+    // 2. Play Video (Parser RLE Sederhana)
+    uint8_t *ptr = video_buffer;
+    int frame_chars = 0;
 
-    // Use embedded data
-    const uint8_t* data_ptr = badapple_data;
-    const uint8_t* end_ptr = badapple_data + BADAPPLE_DATA_SIZE;
-    
-    int frame_delay = 42; // ~24 FPS
+    // Clear Screen Awal
+    syscall(12, 0, 0, 0); 
 
-    int frame_count = 0;
-    while (data_ptr + 252 <= end_ptr) {
-        // Read frame number
-        // uint16_t frame_number = data_ptr[0] | (data_ptr[1] << 8);
-        data_ptr += 2;
-
-        clear_screen();
-
-        // Draw frame
-        for (int y = 0; y < 25; y++) {
-            for (int x = 0; x < 80; x++) {
-                int pixel_index = y * 80 + x;
-                int byte_pos = pixel_index / 8;
-                int bit_pos = pixel_index % 8;
-                bool pixel_is_set = (data_ptr[byte_pos] & (1 << bit_pos)) != 0;
-                char ch = pixel_is_set ? '#' : ' ';
-                print_char(ch, pixel_is_set ? BIOS_WHITE : BIOS_BLACK);
-            }
-            print_char('\n', BIOS_WHITE);
+    while((uint32_t)(ptr - video_buffer) < sizeof(video_buffer) && *ptr != 0) {
+        // Parse Angka (Jumlah)
+        int count = 0;
+        while(*ptr >= '0' && *ptr <= '9') {
+            count = count * 10 + (*ptr - '0');
+            ptr++;
         }
-        data_ptr += 250;
-        frame_count++;
+        if(count == 0) count = 1;
 
-        delay_ms(frame_delay);
+        // Parse Karakter
+        char c = *ptr++;
         
-        // Early exit check
-        char check_key = 0;
-        get_key(&check_key);
-        if (check_key == 'q' || check_key == 'Q') break;
+        // Mapping Karakter (Sesuaikan dengan format file Anda)
+        // Jika file asli Bandros:
+        if(c == '1') c = ' ';
+        else if(c == '2') c = '.';
+        else if(c == '3') c = '*';
+        else if(c == '4') c = '%';
+        else if(c == '5') c = '#';
+        else if(c == '6') c = '@';
+        else if(c == '\n') continue; // Abaikan newline file sumber
+
+        // Tulis ke Frame Buffer
+        for(int i=0; i<count; i++) {
+            if(frame_chars < 2000) {
+                frame_buffer[frame_chars++] = c;
+            }
+        }
+
+        // Render Frame Jika Penuh (80x25 = 2000)
+        if(frame_chars >= 2000) {
+            frame_buffer[2000] = 0;
+            // Pindahkan kursor ke kiri atas (Home) - jika OS support ANSI
+            // Atau CLS (bisa kedip)
+            syscall(6, (uint32_t)"\033[H", 3, 0xF); 
+            
+            // Print Frame
+            syscall(6, (uint32_t)frame_buffer, 2000, 0xF);
+            
+            frame_chars = 0;
+            delay_loop();
+        }
     }
 
-    clear_screen();
-    print_str("\nPlayback complete!\n", BIOS_LIGHT_GREEN);
-    
     return 0;
 }
-
-// // try test hello world 
-// #include "user/user-syscall.h"
-
-// int main(void) {
-//     const char *msg = "Hello World!\n";
-//     syscall(6, (uint32_t)msg, 12, 0x0E); 
-//     while (1); // Prevent exit
-//     return 0;
-// }

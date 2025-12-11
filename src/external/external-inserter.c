@@ -7,7 +7,7 @@
 #include "header/filesystem/ext2.h"
 #include "header/stdlib/string.h"
 
-#define DISK_SPACE_IN_MB 4
+#define DISK_SPACE_IN_MB 16
 
 // Global variable
 uint8_t *image_storage;

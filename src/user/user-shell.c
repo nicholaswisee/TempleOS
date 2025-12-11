@@ -183,6 +183,9 @@ static void syscall_get_key(char *c) {
     syscall(SYS_GET_KEYBOARD, (uint32_t)c, 0, 0);
 }
 
+static void memset(void *ptr, int val, uint32_t n) {
+    uint8_t *p = ptr; while(n--) *p++ = val;
+}
 // ==================== Shell Prompt ====================
 
 static void print_prompt(void) {
@@ -933,6 +936,111 @@ static void cmd_export(char *args) {
     }
 }
 
+// ==================== BAD APPLE IMPLEMENTATION ====================
+
+#define VGA_WIDTH 80
+#define VGA_HEIGHT 25
+#define BIG_BUFFER_SIZE (2 * 1024 * 1024) // Buffer besar untuk file video
+
+// Buffer di BSS
+static uint8_t fs_buffer[BIG_BUFFER_SIZE];
+// Buffer frame text (80x25)
+static char frame_output[VGA_WIDTH * VGA_HEIGHT + 1];
+
+static void sleep_frames(int count) {
+    // Delay manual karena mungkin belum ada syscall sleep
+    for (volatile int i = 0; i < count * 500000; i++);
+}
+
+static void cmd_badapple() {
+    bool is_running = true;
+    clear_screen();
+
+    memset(fs_buffer, 0, BIG_BUFFER_SIZE);
+    struct EXT2DriverRequest req = {
+        .buf = fs_buffer,
+        .name = "bad_apple.txt",
+        .name_len = 13,
+        .parent_inode = 1, // Root Inode
+        .buffer_size = BIG_BUFFER_SIZE,
+        .is_directory = false
+    };
+
+    int32_t ret = 0;
+    syscall(SYS_READ, (uint32_t)&req, (uint32_t)&ret, 0);
+
+    if (ret != 0) {
+        print_str("Error: bad_apple.txt not found in root.\n", 0x0C);
+        return;
+    }
+
+    // 2. Loop Parsing & Display
+    char* content = (char*)fs_buffer;
+    int len = strlenn(content); 
+    int cursor = 0;
+    int line_count = 0;
+    int col_count = 0;
+    
+    // Clear frame buffer
+    memset(frame_output, 0, sizeof(frame_output));
+    int frame_idx = 0;
+
+    print_str("Starting Bad Apple...\n", 0x0A);
+    sleep_frames(5);
+
+    while (cursor < len && is_running) {
+        print_str("Starting Bad WOIIIIIIIIII NAJING Apple...\n", 0x0A);
+
+        char key = 0;
+        syscall(SYS_GET_KEYBOARD, (uint32_t)&key, 0, 0);
+        if (key == 'q') break;
+
+        char c = content[cursor++];
+        
+        if (c == '\r') continue;
+
+        if (c == '\n') {
+            // Padding sisa baris dengan spasi agar pas 80 char
+            while (col_count < VGA_WIDTH) {
+                if (frame_idx < VGA_WIDTH * VGA_HEIGHT) {
+                    frame_output[frame_idx++] = ' ';
+                }
+                col_count++;
+            }
+            col_count = 0;
+            line_count++;
+        } else {
+            // Simpan char ke buffer
+            if (col_count < VGA_WIDTH && frame_idx < VGA_WIDTH * VGA_HEIGHT) {
+                frame_output[frame_idx++] = c;
+            }
+            col_count++;
+        }
+
+        // Jika satu frame (25 baris) penuh, tampilkan!
+        if (line_count >= VGA_HEIGHT) {
+            if (frame_idx > VGA_WIDTH * VGA_HEIGHT) frame_idx = VGA_WIDTH * VGA_HEIGHT;
+            frame_output[frame_idx] = '\0'; // Meski array penuh, kita print manual by length
+
+            syscall(13, 0, 0, 0); 
+            
+            print_str(frame_output, 0x0F);
+
+            // Reset counters untuk frame berikutnya
+            frame_idx = 0;
+            line_count = 0;
+            col_count = 0;
+            
+            // Delay untuk mengatur FPS
+            sleep_frames(1); 
+        }
+    }
+    
+    clear_screen();
+    print_str("Bad Apple ended.\n", 0x0E);
+}
+
+/*AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA */
 
 
 static void process_command(char *cmd) {
@@ -983,8 +1091,8 @@ static void process_command(char *cmd) {
     // } else if (str_startswithh(cmd, "clock")){
     //     // exec clock with relative dir 
     //     cmd_exec("clock");
-    // } else if (str_startswithh(cmd, "badapple")){
-    //     cmd_exec("what");
+    } else if (str_startswithh(cmd, "badapple")){
+        cmd_badapple();
     // } else if (str_startswithh(cmd, "hello")){
     //     cmd_exec("hello");
     }
